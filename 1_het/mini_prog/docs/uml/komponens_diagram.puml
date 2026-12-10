@@ -1,0 +1,135 @@
+@startuml komponens_diagram
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam packageStyle rectangle
+skinparam ArrowColor #444444
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam database {
+  BackgroundColor #F3F3F3
+  BorderColor #333333
+}
+skinparam package {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+title Code Mind – komponens diagram
+
+actor "Felhasználó" as user
+
+package "Frontend (React + Vite, nginx)" as fe {
+  component "Webes felület\n(Chat, Projektek, Metrikák,\nBizonyítéklista)" as ui
+}
+
+package "Backend – RagApi (ASP.NET Core)" as be {
+  portin "REST API\n/api/*" as beApi
+  portin "Belső API\n/api/internal/*" as beInternal
+
+  component "AuthController\n+ AuthService, JwtService" as auth
+  component "ProjectController\n+ ProjectService" as proj
+  component "FilesController\n+ FileService" as files
+  component "RepositoryController\n+ RepositoryIngestService\n+ RepositoryIngestWorker" as repo
+  component "ChatController\n+ ChatService" as chat
+  component "MetricsController\n+ MetricsService\n+ MetricsAnalysisWorker" as metrics
+  component "InternalSourceController\n+ SourceAccessService" as isrc
+  component "InternalMetricsController" as imet
+  component "GitHubService" as gh
+  component "MinioService" as minioSvc
+  component "CodeDbContext\n(Entity Framework Core)" as ef
+}
+
+package "AI szolgáltatás (Python, FastAPI)" as ai {
+  portin "/api/chat/files/*\n/api/metrics/*" as aiApi
+
+  component "chat_router" as chatR
+  component "file_router" as fileR
+  component "metrics_router" as metR
+
+  component "Chat szolgáltatás\n(chat_service: mód feloldás,\nadaptív router)" as chatSvc
+  component "Ágens gráf\n(LangGraph: router, planner,\nrequirements, verifier)" as agent
+  component "Visszakeresési pipeline\n(rag_graph, pipeline_retrieval,\nsparse, hierarchy_service)" as retr
+  component "Eszköz regiszter\n(vector, graph, code, metrics,\npattern, change, history tools)" as tools
+  component "Bizonyíték kezelés\n(EvidenceStore, sufficiency,\nverifier)" as evidence
+  component "Indexelés\n(file_service, parse_service,\nnode_creator, symbol_metadata)" as indexer
+  component "Kódmetrikák\n(lizard_analyzer, graph_metrics,\nranking, MetricsProvider)" as metricsAi
+  component "Tervezési minta elemzés\n(patterns: detector,\nrecommender, knowledge base)" as patterns
+  component "LLM kliens\n(ollama_call: Ollama /\nOpenAI-kompatibilis, fallback)" as llm
+  component "SourceClient" as srcClient
+}
+
+database "SQL Server\n(felhasználók, projektek,\nbeszélgetések, metrikák)" as sql
+database "MinIO\n(forrásfájlok, S3)" as minio
+database "Qdrant\n(vektor index)" as qdrant
+database "Neo4j\n(kódgráf)" as neo4j
+
+cloud "Ollama / OpenAI-kompatibilis\nLLM és embedding szerver" as llmServer
+cloud "GitHub REST API" as github
+
+user --> ui : böngésző
+ui --> beApi : HTTP/JSON (JWT)
+
+beApi --> auth
+beApi --> proj
+beApi --> files
+beApi --> repo
+beApi --> chat
+beApi --> metrics
+beInternal --> isrc
+beInternal --> imet
+
+auth --> ef
+proj --> ef
+chat --> ef
+metrics --> ef
+imet --> ef
+isrc --> ef
+files --> ef
+files --> minioSvc
+repo --> gh
+repo --> minioSvc
+isrc --> minioSvc
+gh --> github : HTTPS
+minioSvc --> minio : S3
+ef --> sql : TDS
+
+files --> aiApi : feltöltés indexelésre
+repo --> aiApi : feltöltés indexelésre
+chat --> aiApi : kérdés küldése
+metrics --> aiApi : statikus / gráf metrikák
+
+aiApi --> chatR
+aiApi --> fileR
+aiApi --> metR
+
+chatR --> chatSvc
+fileR --> indexer
+metR --> metricsAi
+
+chatSvc --> agent : ágens módok
+chatSvc --> retr : pipeline módok
+agent --> tools
+agent --> evidence
+agent --> llm
+retr --> llm
+tools --> retr
+tools --> metricsAi
+tools --> patterns
+tools --> srcClient
+
+indexer --> qdrant
+indexer --> neo4j
+indexer --> llm : összefoglalók, embedding
+retr --> qdrant : vektoros keresés
+retr --> neo4j : gráf bejárás
+metricsAi --> neo4j
+metricsAi --> beInternal : metrika bizonyítékok
+srcClient --> beInternal : forráskód elérés
+
+llm --> llmServer : HTTP
+
+@enduml

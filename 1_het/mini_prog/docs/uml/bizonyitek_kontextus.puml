@@ -1,0 +1,41 @@
+@startuml bizonyitek_kontextus
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam ranksep 25
+skinparam nodesep 15
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam card {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+title Code Mind – a bizonyítéktípusok egységes kontextusba rendezése
+
+card "**Kód**\nkódrészlet, forrásolvasás,\nkulcsszavas találat, szimbólum" as srcCode
+card "**Gráf**\nkapcsolatok és csomópontok\n(direct / inferred / unresolved)" as srcGraph
+card "**Metrika**\nfájl-, függvény- és\nrepository-szintű mutatók" as srcMetric
+
+rectangle "**Egységes bizonyítéktár (EvidenceStore)**" as store {
+  card "Közös séma\nhely, tartalom,\npontszám, forrás,\nbizonyosság" as schema
+  card "Ismétlődések\nösszevonása\n(azonos azonosító)" as merge
+  card "Rövid hivatkozás\nSOURCE_n\nGRAPH_n\nMETRIC_n" as alias
+}
+
+card "**Kontextus**\nrangsorolás (az információigényt\nigazolók elöl), típusonkénti\nszöveges blokkok,\n24 000 karakteres keret" as ctx
+
+card "**Válasz**\nhivatkozások: [SOURCE_1],\n[GRAPH_2], [METRIC_1]\n→ ellenőrzés → megjelenítés" as answer
+
+srcCode --> schema
+srcGraph --> schema
+srcMetric --> schema
+schema -right-> merge
+merge -right-> alias
+alias --> ctx
+ctx -right-> answer
+
+@enduml

@@ -1,0 +1,63 @@
+@startuml use_case_diagram
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam rectangle {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+actor "Fejlesztő" as dev
+actor "Kiértékelő" as evaluator
+actor "GitHub" as github <<rendszer>>
+actor "Nyelvimodell-\nszolgáltatás" as llm <<rendszer>>
+
+rectangle "Code Mind" {
+  usecase "UC1 – Regisztráció,\nbejelentkezés, jelszócsere" as UC1
+  usecase "UC2 – Vizsgálat és\nprojekt kezelése" as UC2
+  usecase "UC3 – Fájlok feltöltése" as UC3
+  usecase "UC4 – GitHub-repository\nimportálása" as UC4
+  usecase "Indexelés\n(elemzés, gráf, vektorok)" as IDX
+  usecase "UC5 – Kódminőségi elemzés\nindítása és megtekintése" as UC5
+  usecase "UC6 – Beszélgetés kezelése" as UC6
+  usecase "UC7 – Kérdés feltevése" as UC7
+  usecase "Stratégiaválasztás" as STRAT
+  usecase "Bizonyítékgyűjtés" as EVID
+  usecase "Válaszgenerálás" as ANS
+  usecase "UC8 – Bizonyítékok\nvizsgálata" as UC8
+  usecase "UC9 – Benchmark futtatása\nés kiértékelése" as UC9
+}
+
+dev --> UC1
+dev --> UC2
+dev --> UC3
+dev --> UC4
+dev --> UC5
+dev --> UC6
+dev --> UC7
+dev --> UC8
+
+evaluator --> UC9
+
+UC3 ..> IDX : <<include>>
+UC4 ..> IDX : <<include>>
+UC7 ..> STRAT : <<include>>
+UC7 ..> EVID : <<include>>
+UC7 ..> ANS : <<include>>
+UC8 ..> UC7 : <<extend>>
+UC9 ..> UC7 : <<include>>
+
+UC4 --> github
+IDX --> llm
+ANS --> llm
+UC9 --> llm
+
+@enduml

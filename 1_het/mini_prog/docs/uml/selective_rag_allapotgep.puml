@@ -1,0 +1,53 @@
+@startuml selective_rag_allapotgep
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam ranksep 25
+skinparam nodesep 30
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+hide empty description
+
+title Code Mind – rögzített kérdésfeldolgozás (selective_rag állapotgép)
+
+state "classify_question – osztályozás" as classify
+state "search_plan – keresési terv, router felülírásai" as plan
+state "rephrase_question – átfogalmazás" as rephrase
+state "embed_question – beágyazás" as embed
+state "search_qdrant – vektoros keresés, seed-ek" as search
+state "filter_results – szűrés, max. 8 találat" as filter
+state "search_knowledge_graph\ngráfszomszédság" as graph
+state "rerank_results\nújrarangsorolás" as rerank
+state "expand_context – hívottak, tesztek" as expand
+state "retrieve_metrics – metrikák (ha kell)" as metrics
+state "prepare_evidence – bizonyítékok" as prepare
+state "build_context – kontextusépítés" as context
+state "generate_answer – válaszgenerálás" as generate
+state "translate_answer – visszafordítás (ha kell)" as translate
+
+[*] --> classify
+classify --> plan
+plan --> rephrase
+rephrase --> embed
+embed --> search
+search --> filter
+
+filter --> graph : van találat és use_graph
+filter --> rerank : van találat és csak needs_rerank
+filter --> expand : egyébként
+
+graph --> rerank : needs_rerank
+graph --> expand : egyébként
+
+rerank --> expand
+expand --> metrics
+metrics --> prepare
+prepare --> context
+context --> generate
+generate --> translate
+translate --> [*]
+
+@enduml

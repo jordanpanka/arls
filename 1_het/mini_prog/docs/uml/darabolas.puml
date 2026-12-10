@@ -1,0 +1,122 @@
+@startuml darabolas
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam card {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+skinparam database {
+  BackgroundColor #F3F3F3
+  BorderColor #333333
+}
+
+title Code Mind – a szintaktikai szerkezeten alapuló forráskóddarabolás
+
+rectangle "**1. Forrásállomány**" as src {
+  card code [
+  Calculator.java
+  ----
+  ""1  public class Calculator {""
+  ""2      private int total;""
+  ""3""
+  ""4      @Override""
+  ""5      public int add(int x) {""
+  ""6          total += x;""
+  ""7          return total;""
+  ""8      }""
+  ""9""
+  ""10     public void reset() {""
+  ""11         total = 0;""
+  ""12     }""
+  ""13 }""
+  ]
+}
+
+rectangle "**2. Tree-sitter szintaxisfa**" as ast {
+  card "program" as n0
+  card "class_declaration\n(Calculator)" as n1
+  card "class_body" as n2
+  card "field_declaration\n(total)" as n3
+  card "method_declaration\n(add)" as n4
+  card "method_declaration\n(reset)" as n5
+}
+
+rectangle "**3. Indexelési egységek**" as chunks {
+  card c1 [
+  **Osztályváz** (kind = class)
+  ----
+  ""public class Calculator""
+  ""    public int add(int x) ...""
+  ""    public void reset() ...""
+  ----
+  fejléc + docstring + metódus-szignatúrák
+  sorok: 1–13
+  ]
+  card c2 [
+  **Metódus** (kind = function)
+  ----
+  ""@Override""
+  ""public int add(int x) { ... }""
+  ----
+  owner = Calculator
+  qualified_name = Calculator.add
+  annotations = [@Override]
+  sorok: 4–8
+  ]
+  card c3 [
+  **Metódus** (kind = function)
+  ----
+  ""public void reset() { ... }""
+  ----
+  owner = Calculator
+  qualified_name = Calculator.reset
+  sorok: 10–12
+  ]
+}
+
+rectangle "**Túl hosszú egység (> 2000 karakter)**" as split {
+  card "1. bontás üres sorok mentén\n(blokkok összevonása 2000 karakterig)" as s1
+  card "2. túl hosszú blokk: soronkénti bontás\n200 karakteres átfedéssel" as s2
+}
+
+rectangle "**4. Egységenként**" as perchunk {
+  card "LLM-összefoglaló" as sum
+  card "beágyazás:\ncode + summary vektor\n(+ opcionális bm25)" as emb
+}
+
+database "Qdrant\n(vektor + metaadat)" as qdrant
+database "Neo4j\n(Class, Method,\nCONTAINS)" as neo4j
+
+code --> n0 : elemzés
+n0 --> n1
+n1 --> n2
+n2 --> n3
+n2 --> n4
+n2 --> n5
+
+n1 --> c1 : osztályváz
+n4 --> c2 : teljes törzs
+n5 --> c3 : teljes törzs
+n3 ..> c1 : nem kerül\na vázba
+
+c1 ..> s1 : ha túl hosszú
+c2 ..> s1 : ha túl hosszú
+s1 --> s2
+
+c1 --> sum
+c2 --> sum
+c3 --> sum
+sum --> emb
+emb --> qdrant
+n1 --> neo4j
+n4 --> neo4j
+n5 --> neo4j
+
+@enduml

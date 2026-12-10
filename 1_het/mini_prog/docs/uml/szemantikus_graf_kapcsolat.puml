@@ -1,0 +1,54 @@
+@startuml szemantikus_graf_kapcsolat
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam card {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+title Code Mind – a szemantikus és a gráfalapú visszakeresés összekapcsolása
+
+card "Kérdés\n(angol változat,\ncélpontok, szándékok)" as q
+
+rectangle "**1. Szemantikus belépési pontok**\n(Qdrant)" as sem {
+  card "Vektoros keresés\n(code / summary / text)" as dense
+  card "Szimbólum-seed\n(qualified_name / name\npontos egyezés)" as seed
+  card "Találatok\n(küszöb 0,35, max. 8)" as top
+}
+
+rectangle "**2. Gráfkiterjesztés**\n(Neo4j)" as graph {
+  card "Horgony\na találat kind, name, path\nmezője alapján" as anchor
+  card "Részgráf\nhívók, hívottak,\ntartalmazó fájl és osztály" as sub
+}
+
+rectangle "**3. Vissza a kódszintre**" as back {
+  card "Hívottak kódja\nmax. 4 egység" as exp
+  card "Kapcsolódó tesztek\nmax. 6 fájl" as tests
+}
+
+rectangle "**4. Közös kontextus**" as ctx {
+  card "SOURCE_n\nkódrészletek" as src
+  card "GRAPH_n\nkapcsolatok" as gr
+}
+
+q --> dense
+q --> seed
+dense --> top
+seed --> top
+top --> anchor
+anchor --> sub
+sub --> exp
+sub --> tests
+top --> src
+exp --> src
+tests --> src
+sub --> gr
+
+@enduml

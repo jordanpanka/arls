@@ -1,0 +1,64 @@
+@startuml kettos_reprezentacio_indexeles
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam ranksep 25
+skinparam nodesep 12
+skinparam card {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+skinparam database {
+  BackgroundColor #F3F3F3
+  BorderColor #333333
+}
+
+title Code Mind – a kettős szemantikus\nreprezentáció előállítása (indexelés)
+
+card chunk [
+**Indexelési egység**
+----
+""public int add(int x) {""
+""    total += x;""
+""    return total;""
+""}""
+]
+
+
+card summary [
+**Összefoglaló**
+----
+//Adds the given value//
+//to the running total and//
+//returns the new total.//
+]
+
+card "Beágyazó modell\nembeddinggemma\n(768 dim.)" as embCode
+card "Beágyazó modell\nembeddinggemma\n(768 dim.)" as embSum
+card "Ritka vektor\n(opcionális)\ntokenizálás,\nhash → 2^20 dim." as sparse
+
+database qdrant [
+**Qdrant pont**
+----
+vektorok: **code** (768), **summary** (768),
+**bm25** (ritka, opcionális)
+----
+payload: code, summary, path, kind, name,
+owner, qualified_name, annotations,
+start_line, end_line, language, projectId, …
+]
+
+chunk -right-> summary : LLM-összefoglaló\n(angolul,\nmax. 3 mondat)
+chunk -down-> embCode : forráskód
+summary -down-> embSum
+embCode -[hidden]right- sparse
+sparse -[hidden]right- embSum
+chunk ..> sparse
+summary ..> sparse
+
+embCode -down-> qdrant : code
+embSum -down-> qdrant : summary
+sparse ..> qdrant : bm25
+
+@enduml

@@ -1,0 +1,77 @@
+@startuml kerdesfeldolgozas_szekvencia
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam sequence {
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantBorderColor #333333
+  LifeLineBorderColor #888888
+  GroupBackgroundColor #FAFAFA
+}
+autonumber
+
+title Code Mind – a kérdésfeldolgozás szekvenciadiagramja
+
+actor "Felhasználó" as user
+participant "Webes felület" as ui
+participant "RagApi\n(ChatController,\nChatService)" as api
+database "SQL Server" as sql
+participant "AI szolgáltatás\n(chat_service)" as ai
+participant "Router\n(adaptive_rag)" as router
+participant "selective_rag\n(rag_graph)" as pipe
+participant "agentic_rag\n(ágens gráf)" as agent
+database "Qdrant /\nNeo4j" as stores
+participant "Belső API\n(/api/internal/*)" as internal
+participant "Nyelvimodell-\nszolgáltatás" as llm
+
+user -> ui : kérdés beírása
+ui -> api : POST kérdés + beszélgetés azonosító (JWT)
+api -> sql : beszélgetés és projekt jogosultság ellenőrzése
+api -> sql : kérdés mentése
+api -> ai : kérdés + felhasználó, vizsgálat, projekt azonosító + előzmények
+ai -> router : route_question()
+router -> llm : osztályozás és angol fordítás (JSON)
+llm --> router : típus, angol kérdés
+router -> router : szándékok, célpontok,\ninformációigények, összetettség,\ndöntési szabályok
+router --> ai : útvonal + indoklás (+ felülírások)
+
+alt útvonal = selective_rag
+  ai -> pipe : kérdés, osztályozás, felülírások
+  pipe -> llm : átfogalmazás, beágyazás
+  pipe -> stores : vektoros keresés, seed-ek,\ngráfkeresés, kontextusbővítés
+  opt metrikaigény
+    pipe -> internal : metrikák, hotspotok
+  end
+  pipe -> llm : válaszgenerálás
+  opt a kérdés nem angol
+    pipe -> llm : válasz visszafordítása
+  end
+  pipe --> ai : válasz + bizonyítékok
+  ai -> ai : escalation_reason()
+  opt bizonyíték nem elegendő (eszkaláció)
+    ai -> agent : kérdés, osztályozás, döntés, seed találatok
+  end
+else útvonal = agentic_rag
+  ai -> agent : kérdés, osztályozás, döntés
+end
+
+opt ágensalapú feldolgozás fut
+  loop amíg nem elegendő és nincs korlát elérve
+    agent -> llm : eszköztervezés
+    agent -> stores : vektor, gráf eszközök
+    agent -> internal : forráskód, metrikák
+    agent -> agent : elégségességvizsgálat
+  end
+  agent -> llm : válaszgenerálás és ellenőrzés
+  opt a kérdés nem angol
+    agent -> llm : válasz visszafordítása
+  end
+  agent --> ai : válasz + bizonyítékok
+end
+ai --> api : válasz, bizonyítékok,\nvégrehajtási összefoglaló
+api -> sql : válasz mentése
+api --> ui : válasz + bizonyítékok
+ui --> user : válasz és hivatkozások megjelenítése
+
+@enduml

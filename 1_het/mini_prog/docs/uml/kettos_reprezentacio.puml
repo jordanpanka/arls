@@ -1,0 +1,97 @@
+@startuml kettos_reprezentacio
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam card {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+skinparam database {
+  BackgroundColor #F3F3F3
+  BorderColor #333333
+}
+
+title Code Mind – a kettős szemantikus reprezentáció előállítása és használata
+
+rectangle "**Indexelés**" as idx {
+  card chunk [
+  **Indexelési egység**
+  ----
+  ""public int add(int x) {""
+  ""    total += x;""
+  ""    return total;""
+  ""}""
+  ]
+
+  card "LLM-összefoglaló\n(mindig angolul, legfeljebb 3 mondat:\nfelelősség, fő viselkedés)" as summarize
+
+  card summary [
+  **Összefoglaló**
+  ----
+  //Adds the given value to the running//
+  //total of the calculator and returns//
+  //the updated total.//
+  ]
+
+  card "Beágyazó modell\n(embeddinggemma, 768 dim.)" as embCode
+  card "Beágyazó modell\n(embeddinggemma, 768 dim.)" as embSum
+  card "Ritka vektor (opcionális)\nazonosítók tokenizálása,\nhash → 2^20 dim." as sparse
+}
+
+database qdrant [
+  **Qdrant pont**
+  ----
+  vektor **code** (768)
+  vektor **summary** (768)
+  vektor **bm25** (ritka, opcionális)
+  ----
+  payload: code, summary, path, kind,
+  name, owner, qualified_name,
+  annotations, start_line, end_line,
+  language, projectId, …
+]
+
+rectangle "**Keresés**" as query {
+  card "Kérdés\n„Hogyan összegzi a\nszámológép az értékeket?”" as q
+  card "Osztályozás és angol fordítás\n→ kérdéstípus" as cls
+  card "Átfogalmazott angol kérdés\n→ egyetlen beágyazás" as qemb
+  card vectors [
+  **Vektormezők a kérdéstípus szerint**
+  (az osztályozó javaslata, alapértelmezés:
+  summary, code, text)
+  ----
+  code → code, summary
+  summary → summary, code, text
+  text → text, summary
+  general → summary, code, text
+  ]
+  card "Találatok összevonása\n(küszöb 0,35, seed-ek előre,\nduplikátumok, max. 8)" as merge
+  card "Kontextus: forráskód +\nrövidített összefoglaló" as ctx
+}
+
+chunk --> embCode : forráskód
+chunk --> summarize
+summarize --> summary
+summary --> embSum
+chunk ..> sparse
+summary ..> sparse
+
+embCode --> qdrant : code
+embSum --> qdrant : summary
+sparse ..> qdrant : bm25
+
+q --> cls
+cls --> qemb
+cls --> vectors
+qemb --> qdrant : keresés mezőnként
+vectors ..> qdrant
+qdrant --> merge
+merge --> ctx
+
+@enduml

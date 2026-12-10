@@ -1,0 +1,114 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>selective_rag folyamat</title><style>html,body{margin:0;padding:0;background:#fff}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1440" viewBox="0 0 1000 1440" font-family="Segoe UI, Arial, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#5B6B82"/></marker></defs>
+<rect width="1000" height="1440" fill="#FFFFFF"/>
+<rect x="20" y="72" width="960" height="268" rx="10" fill="#EEF2F7"/>
+<text x="960" y="96" font-size="12" font-weight="bold" fill="#64748B" text-anchor="end">MEGÉRTÉS</text>
+<rect x="20" y="352" width="960" height="268" rx="10" fill="#EEF2F7"/>
+<text x="960" y="376" font-size="12" font-weight="bold" fill="#64748B" text-anchor="end">KERESÉS</text>
+<rect x="20" y="632" width="960" height="340" rx="10" fill="#EEF2F7"/>
+<text x="960" y="656" font-size="12" font-weight="bold" fill="#64748B" text-anchor="end">BŐVÍTÉS</text>
+<rect x="20" y="984" width="960" height="338" rx="10" fill="#EEF2F7"/>
+<text x="960" y="1008" font-size="12" font-weight="bold" fill="#64748B" text-anchor="end">VÁLASZ</text>
+<rect x="430.0" y="22" width="180" height="36" rx="18" fill="#13234B"/>
+<text x="520.0" y="45" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">kérdés</text>
+<rect x="330" y="100" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2" stroke-dasharray="6 4"/>
+<rect x="330" y="100" width="6" height="58" rx="2" fill="#8B5CF6"/>
+<text x="523.0" y="119" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">classify_question</text>
+<text x="523.0" y="135" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">LLM · osztályozás + fordítás angolra</text>
+<text x="523.0" y="150" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">kimarad, ha a router már osztályozott</text>
+<rect x="330" y="180" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="180" width="6" height="58" rx="2" fill="#F59E0B"/>
+<text x="523.0" y="199" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">search_plan</text>
+<text x="523.0" y="215" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">szabályok · use_graph, needs_rerank, use_metrics</text>
+<text x="523.0" y="230" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">a retrieval mód / router felülírhatja</text>
+<rect x="330" y="260" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="260" width="6" height="58" rx="2" fill="#8B5CF6"/>
+<text x="523.0" y="284" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">rephrase_question</text>
+<text x="523.0" y="303" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">LLM · angol keresési lekérdezés</text>
+<rect x="330" y="378" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="378" width="6" height="58" rx="2" fill="#3B82F6"/>
+<text x="523.0" y="402" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">embed_question</text>
+<text x="523.0" y="421" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">embedding modell (embeddinggemma)</text>
+<rect x="330" y="458" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="458" width="6" height="58" rx="2" fill="#3B82F6"/>
+<text x="523.0" y="477" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">search_qdrant</text>
+<text x="523.0" y="493" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">Qdrant · summary / code / text vektorok, 5-5 találat</text>
+<text x="523.0" y="508" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">+ kiindulópontok: szimbólum, annotáció, hierarchia</text>
+<rect x="330" y="538" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="538" width="6" height="58" rx="2" fill="#F59E0B"/>
+<text x="523.0" y="557" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">filter_results</text>
+<text x="523.0" y="573" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">score ≥ 0,35 · a kiindulópontok elsőbbséget kapnak</text>
+<text x="523.0" y="588" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">összevonás után legfeljebb 8 találat</text>
+<rect x="40" y="660" width="250" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="40" y="660" width="6" height="58" rx="2" fill="#3B82F6"/>
+<text x="168.0" y="679" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">search_knowledge_graph</text>
+<text x="168.0" y="695" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">Neo4j · részgráfok</text>
+<text x="168.0" y="710" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">function, method, class találatokra</text>
+<rect x="330" y="730" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="730" width="6" height="58" rx="2" fill="#F59E0B"/>
+<text x="523.0" y="754" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">rerank_results</text>
+<text x="523.0" y="773" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">előbb a szimbólumok, utána score szerint</text>
+<rect x="330" y="810" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2" stroke-dasharray="6 4"/>
+<rect x="330" y="810" width="6" height="58" rx="2" fill="#3B82F6"/>
+<text x="523.0" y="829" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">expand_context</text>
+<text x="523.0" y="845" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">hívási lánc: legfeljebb 4 további kódrészlet</text>
+<text x="523.0" y="860" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">+ kapcsolódó tesztek (legfeljebb 6 fájl)</text>
+<rect x="330" y="890" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2" stroke-dasharray="6 4"/>
+<rect x="330" y="890" width="6" height="58" rx="2" fill="#3B82F6"/>
+<text x="523.0" y="909" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">retrieve_metrics</text>
+<text x="523.0" y="925" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">RagApi · kódmetrikák</text>
+<text x="523.0" y="940" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">kimarad, ha use_metrics hamis</text>
+<rect x="330" y="1010" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="1010" width="6" height="58" rx="2" fill="#F59E0B"/>
+<text x="523.0" y="1034" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">prepare_evidence</text>
+<text x="523.0" y="1053" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">bizonyítékok a felület számára</text>
+<rect x="330" y="1088" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="1088" width="6" height="58" rx="2" fill="#F59E0B"/>
+<text x="523.0" y="1112" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">build_context</text>
+<text x="523.0" y="1131" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">prompt-kontextus (kód, gráf, metrika)</text>
+<rect x="330" y="1166" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2"/>
+<rect x="330" y="1166" width="6" height="58" rx="2" fill="#8B5CF6"/>
+<text x="523.0" y="1185" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">generate_answer</text>
+<text x="523.0" y="1201" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">LLM · forrásokra alapozott válasz (angolul)</text>
+<text x="523.0" y="1216" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">azonosítóellenőrzés, szükség esetén újragenerálás</text>
+<rect x="330" y="1244" width="380" height="58" rx="6" fill="#FFFFFF" stroke="#C3CCD8" stroke-width="1.2" stroke-dasharray="6 4"/>
+<rect x="330" y="1244" width="6" height="58" rx="2" fill="#8B5CF6"/>
+<text x="523.0" y="1263" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">translate_answer</text>
+<text x="523.0" y="1279" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">LLM · visszafordítás a kérdés nyelvére</text>
+<text x="523.0" y="1294" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="middle">kimarad, ha a kérdés angol</text>
+<rect x="430.0" y="1350" width="180" height="36" rx="18" fill="#13234B"/>
+<text x="520.0" y="1373" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">END · válasz</text>
+<path d="M 520.0 58 L 520.0 100" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 158 L 520.0 180" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 238 L 520.0 260" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 318 L 520.0 378" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 436 L 520.0 458" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 516 L 520.0 538" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 788 L 520.0 810" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 868 L 520.0 890" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 948 L 520.0 1010" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 1068 L 520.0 1088" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 1146 L 520.0 1166" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 1224 L 520.0 1244" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 520.0 1302 L 520.0 1350" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M 330 567.0 L 165 567.0 L 165 660" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="173" y="617.0" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">use_graph</text>
+<path d="M 520.0 596 L 520.0 730" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="530.0" y="690" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">needs_rerank</text>
+<path d="M 710 567.0 L 830 567.0 L 830 839.0 L 710 839.0" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="840" y="687.0" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">nincs találat, vagy</text>
+<text x="840" y="701.0" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">use_graph és</text>
+<text x="840" y="715.0" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">needs_rerank is hamis</text>
+<path d="M 290 689.0 L 310 689.0 L 310 759.0 L 330 759.0" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="318" y="720" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">needs_rerank</text>
+<path d="M 165 718 L 165 839.0 L 330 839.0" fill="none" stroke="#5B6B82" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="173" y="778" font-size="11.5" font-weight="normal" fill="#475569" text-anchor="start">egyébként</text>
+<rect x="70" y="1394" width="5" height="14" fill="#8B5CF6"/>
+<text x="83" y="1405" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">LLM-hívás</text>
+<rect x="300" y="1394" width="5" height="14" fill="#3B82F6"/>
+<text x="313" y="1405" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">külső szolgáltatás / adattár</text>
+<rect x="530" y="1394" width="5" height="14" fill="#F59E0B"/>
+<text x="543" y="1405" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">helyi szabály / számítás</text>
+<rect x="760" y="1394" width="26" height="14" rx="3" fill="none" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<text x="794" y="1405" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">feltételesen kihagyható lépés</text>
+</svg></body></html>

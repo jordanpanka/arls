@@ -1,0 +1,53 @@
+@startuml agentic_rag_allapotgep
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+
+title Code Mind – ágensalapú kérdésfeldolgozás (agentic_rag állapotgép)
+
+state "init_context\nbizonyítéktár inicializálása,\nrouter seed-jeinek felvétele" as init
+state "analyze_question\nszándékok, célpontok,\ninformációigények" as analyze
+state "Iterációs ciklus" as loop {
+  state "plan_tools\nseed fázisok (szabályalapú)\nvagy LLM-alapú eszköztervezés" as plan
+  state "execute_tools\npárhuzamos eszközhívások,\nbizonyítékok felvétele" as exec
+  state "check_sufficiency\nlefedettség, relevancia,\nnyomonkövethetőség" as suff
+}
+state "build_context\nbizonyítékok rangsorolása,\nkontextusépítés" as context
+state "generate_answer\nválaszgenerálás\nSOURCE_n / GRAPH_n / METRIC_n" as generate
+state "verify_answer\nhivatkozások és állítások\nellenőrzése" as verify
+state "translate_answer\nvisszafordítás" as translate
+state "finalize\nvégrehajtási összefoglaló" as finalize
+
+[*] --> init
+init --> analyze
+analyze --> plan
+
+plan --> exec : [van tervezett hívás]
+plan --> context : [nincs több hívás\n(tervező kész vagy korlát)]
+
+exec --> suff
+
+suff --> plan : [seed fázis hátra van ∨\nnem elegendő ∧ nincs korlát]
+suff --> context : [elegendő ∨ korlát elérve]
+
+context --> generate
+generate --> verify
+verify --> generate : [javítás szükséges\n(legfeljebb 1)]
+verify --> translate : [elfogadva]
+translate --> finalize
+finalize --> [*]
+
+note right of loop
+  Korlátok: 4 iteráció, 12 eszközhívás
+  (iterációnként 4), 180 s összesen,
+  20 s / eszköz, 60k token.
+  A seed fázisok nem számítanak
+  bele az iterációs keretbe.
+end note
+
+@enduml

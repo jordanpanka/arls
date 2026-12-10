@@ -1,0 +1,166 @@
+@startuml er_diagram
+hide circle
+hide methods
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  HeaderBackgroundColor #F3F3F3
+}
+
+title Code Mind – a relációs adatmodell (SQL Server)
+
+entity "User" as user {
+  * ID : int <<PK>>
+  --
+  * Email : nvarchar
+  * FirstName : nvarchar
+  * LastName : nvarchar
+  * PasswordHash : varbinary
+  * Passwordsalt : varbinary
+  * CreatedTime : datetime2
+}
+
+entity "Investigation" as inv {
+  * ID : int <<PK>>
+  --
+  * UserID : int <<FK>>
+  * Name : nvarchar
+  Description : nvarchar
+}
+
+entity "Project" as proj {
+  * ID : int <<PK>>
+  --
+  * InvestigationID : int <<FK>>
+  * Name : nvarchar
+  Description : nvarchar
+}
+
+entity "File" as file {
+  * ID : int <<PK>>
+  --
+  * ProjectID : int <<FK>>
+  * Name : nvarchar
+  * RelativePath : nvarchar
+  * StoragePath : nvarchar
+  * Extension : nvarchar
+  * ContentType : nvarchar
+  * Size : bigint
+}
+
+entity "Repository" as repo {
+  * ID : int <<PK>>
+  --
+  * ProjectID : int <<FK>>
+  * Owner : nvarchar
+  * Name : nvarchar
+  Reference : nvarchar
+  CommitSha : nvarchar
+  * Status : nvarchar
+  * TotalFileCount : int
+  * IndexedFileCount : int
+  * SkippedFileCount : int
+  ErrorMessage : nvarchar
+  * CreatedAt : datetime2
+  IndexedAt : datetime2
+}
+
+entity "Conversation" as conv {
+  * ID : int <<PK>>
+  --
+  * ProjectID : int <<FK>>
+  * Title : nvarchar
+  * CreatedAtUtc : datetime2
+  * UpdatedAtUtc : datetime2
+}
+
+entity "Message" as msg {
+  * ID : int <<PK>>
+  --
+  * ConversationID : int <<FK>>
+  * Role : nvarchar
+  * Content : nvarchar
+  Evidence : nvarchar (JSON)
+  * CreatedAtUtc : datetime2
+}
+
+entity "MetricsAnalysis" as ma {
+  * ID : int <<PK>>
+  --
+  * ProjectID : int <<FK>>
+  RepositoryID : int
+  * Status : nvarchar
+  * StaticStatus : nvarchar
+  * GraphStatus : nvarchar
+  * Trigger : nvarchar
+  Branch, CommitSha : nvarchar
+  FileSetHash : nvarchar
+  * CreatedAt : datetime2
+  StartedAt, CompletedAt : datetime2
+  * FilesAnalyzed, FilesSkipped : int
+  * TotalNloc, TotalFunctions : int
+  AverageComplexity, MaxComplexity
+  DependencyCount, CycleCount
+  AverageFanIn/Out, MaxFanIn/Out
+  ThresholdsJson, CyclesJson,
+  SkippedFilesJson : nvarchar (JSON)
+  …
+}
+
+entity "FileMetric" as fm {
+  * ID : int <<PK>>
+  --
+  * AnalysisID : int <<FK>>
+  FileID : int
+  * Path : nvarchar
+  * Language : nvarchar
+  * Nloc, TokenCount : int
+  * FunctionCount : int
+  ClassCount : int
+  AverageComplexity : float
+  MaxComplexity : int
+  * HighComplexityFunctionCount : int
+  * LongFunctionCount : int
+  * ManyParameterFunctionCount : int
+  FanIn, FanOut, ImportCount : int
+  …
+}
+
+entity "FunctionMetric" as fnm {
+  * ID : int <<PK>>
+  --
+  * FileMetricID : int <<FK>>
+  * Name, LongName : nvarchar
+  ClassName : nvarchar
+  * StartLine, EndLine : int
+  * Nloc, TokenCount : int
+  * CyclomaticComplexity : int
+  * ParameterCount, Length : int
+  FanIn, FanOut : int
+}
+
+user ||-right-o{ inv
+inv ||-right-o{ proj
+proj ||-right-o{ conv
+conv ||-right-o{ msg
+proj ||-down-o{ ma
+proj ||-down-o{ repo
+proj ||-down-o{ file
+ma ||-right-o{ fm
+fm ||-right-o{ fnm
+file -[hidden]left- repo
+repo -[hidden]left- ma
+file |o.[norank].o{ fm : FileID
+repo |o.[norank].o{ ma : RepositoryID
+user -[hidden]down- ma
+legend left
+  * kötelező mező
+  folytonos vonal: idegen kulcs, kaszkádolt törlés
+  szaggatott vonal: idegenkulcs-megszorítás nélküli hivatkozás
+endlegend
+
+@enduml

@@ -1,0 +1,49 @@
+@startuml hierarchikus_osszefoglalok
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam nodesep 15
+skinparam ranksep 22
+skinparam card {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam rectangle<<szint>> {
+  BackgroundColor transparent
+  BorderColor transparent
+}
+hide stereotype
+
+title Code Mind – a hierarchikus összefoglalók felépítése
+
+card "**Repository-áttekintés**\n(alrendszerek és kapcsolataik)" as repo
+
+card "**Csomagleírás:** runners" as pkgA
+card "**Csomagleírás:** rules" as pkgB
+card "**Csomagleírás:** …" as pkgC
+
+card "ParentRunner" as u1
+card "BlockJUnit4ClassRunner" as u2
+card "TestRule" as u3
+card "…" as u4
+
+rectangle "**2. szint:** repository\nösszefoglaló a csomagleírásokból" <<szint>> as l2
+rectangle "**1. szint:** csomag (könyvtár)\nösszefoglaló az elemek leírásaiból" <<szint>> as l1
+rectangle "**0. szint:** osztály, függvény\nösszefoglaló a forráskódból" <<szint>> as l0
+
+repo <-- pkgA
+repo <-- pkgB
+repo <-- pkgC
+pkgA <-- u1
+pkgA <-- u2
+pkgB <-- u3
+pkgC <-- u4
+
+repo -[hidden]right- l2
+l2 -[hidden]down- l1
+l1 -[hidden]down- l0
+
+footer Minden összefoglaló LLM-mel készül, és saját beágyazással kerül a Qdrantba.
+
+@enduml

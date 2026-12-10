@@ -1,0 +1,77 @@
+@startuml qdrant_adatmodell
+hide circle
+hide methods
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam ranksep 30
+skinparam note {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  HeaderBackgroundColor #F3F3F3
+}
+
+title Code Mind – a Qdrant-pontok szerkezete (kollekció: docs)
+
+entity "Közös mezők (minden ponttípus)" as common {
+  * id : UUID
+  --
+  * userId, investigationId, projectId : int
+  * docName, path, kind : string
+}
+
+entity "Kódegység\nkind = class / function" as codePoint {
+  .. vektorok ..
+  * code, summary : float[768]
+  bm25 : ritka vektor
+  .. payload ..
+  * name, code, summary : string
+  * ts_type, language : string
+  * qualified_name : string
+  * start_line, end_line : int
+  * annotations : string[]
+  owner : string
+}
+
+entity "Dokumentáció / konfiguráció\nkind = documentation / structured" as docPoint {
+  .. vektorok ..
+  * text : float[768]
+  .. payload ..
+  * text, language : string
+  start_line, end_line : int
+}
+
+entity "Csomagleírás\nkind = package" as pkgPoint {
+  .. vektorok ..
+  * code, summary : float[768]
+  .. payload ..
+  * name, summary : string
+  * language : string
+}
+
+entity "Repository-áttekintés\nkind = repository" as repoPoint {
+  .. vektorok ..
+  * code, summary : float[768]
+  .. payload ..
+  * name : string = "."
+  * summary, language : string
+}
+
+common <|-- codePoint
+common <|-- docPoint
+common <|-- pkgPoint
+common <|-- repoPoint
+
+note as L
+  * kötelező mező
+  jelölés nélkül: opcionális
+  (null / hiányozhat)
+end note
+common -[hidden]right- L
+
+@enduml

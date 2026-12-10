@@ -1,0 +1,32 @@
+@startuml adaptiv_utvalasztas
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  DiamondBackgroundColor #F3F3F3
+  DiamondBorderColor #333333
+}
+
+title Code Mind – az adaptív útválasztás folyamata
+
+start
+:Kérdés;
+:LLM-osztályozás és angol fordítás;
+:Szabályalapú elemzés\n(szándékok, célpontok,\ninformációigények, összetettség);
+
+if (Döntési szabályok) then (változtatástervezés,\nmintajavaslat, fájlkörnyezet,\nösszetett kérdés)
+  #E8E8E8:agentic_rag;
+else (minden más)
+  :selective_rag\n(szükség esetén gráf + rangsor);
+  if (Elegendő a bizonyíték?) then (igen)
+  else (nem: eszkaláció)
+    #E8E8E8:agentic_rag\n(a talált seed-ekkel);
+  endif
+endif
+
+:Válasz;
+stop
+@enduml

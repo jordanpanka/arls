@@ -1,0 +1,78 @@
+@startuml tevekenyseg_diagram
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  DiamondBackgroundColor #F3F3F3
+  DiamondBorderColor #333333
+}
+skinparam partition {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+title Code Mind – a rendszer működésének tevékenységdiagramja
+
+start
+:Bejelentkezés;
+:Vizsgálat és projekt kiválasztása\nvagy létrehozása;
+
+if (Van már indexelt forrás?) then (igen)
+else (nem)
+  :Fájlok feltöltése vagy\nGitHub-repository importálása;
+  :Háttérben futó indexelés\n(elemzés, összefoglalás,\nbeágyazás, gráfépítés);
+endif
+
+if (Kódminőségi elemzés kell?) then (igen)
+  :Metrikaelemzés indítása;
+else (nem)
+endif
+
+:Beszélgetés megnyitása;
+
+repeat
+  :Kérdés elküldése;
+  :Kérdéselemzés és útválasztás;
+
+  if (Útválasztás) then (selective)
+    partition "Rögzített feldolgozás" {
+      :Keresés, szűrés, opcionális\ngráf, rangsorolás, metrikák;
+      :Válaszgenerálás;
+    }
+    if (Elegendő bizonyíték?) then (igen)
+      :Rögzített válasz elfogadása;
+    else (nem)
+      :Eszkaláció az ágenshez\n(seed-ek átadása);
+    endif
+  else (agentic)
+  endif
+
+  if (Ágensalapú feldolgozás szükséges?) then (igen)
+  partition "Ágensalapú feldolgozás" {
+    :Seed bizonyítékgyűjtés;
+    repeat
+      :Eszköztervezés;
+      :Eszközök végrehajtása;
+      :Elégségességvizsgálat;
+    repeat while (Elegendő bizonyíték\nvagy korlát elérve?) is (nem) not (igen)
+    :Válaszgenerálás;
+    if (Ellenőrzés sikeres?) then (igen)
+    else (nem)
+      :Javított válasz\n(legfeljebb egyszer);
+    endif
+  }
+  else (nem)
+  endif
+
+  :Válasz és bizonyítékok megjelenítése;
+  if (Hivatkozás vizsgálata?) then (igen)
+    :Forráskód, gráf vagy\nmetrika megnyitása;
+  else (nem)
+  endif
+repeat while (Újabb kérdés?) is (igen) not (nem)
+
+stop
+@enduml

@@ -1,0 +1,42 @@
+@startuml kerdesfeldolgozas_egyszerusitett
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #444444
+skinparam sequence {
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantBorderColor #333333
+  LifeLineBorderColor #888888
+  GroupBackgroundColor #FAFAFA
+}
+autonumber
+
+
+actor "Felhasználó" as user
+participant "Webes felület" as ui
+participant "RagApi" as api
+participant "AI szolgáltatás" as ai
+database "Adattárolók\n(Qdrant, Neo4j,\nmetrikák)" as stores
+participant "Nyelvi modell" as llm
+
+user -> ui : kérdés
+ui -> api : kérdés + beszélgetés
+api -> api : jogosultság ellenőrzése,\nkérdés mentése
+api -> ai : kérdés + projekt + előzmények
+
+ai -> llm : osztályozás és fordítás
+llm --> ai : kérdéstípus, angol kérdés
+ai -> ai : útvonalválasztás\n(rögzített / ágensalapú)
+
+ai -> stores : bizonyítékgyűjtés
+stores --> ai : kód, gráfkapcsolatok, metrikák
+
+ai -> llm : válaszgenerálás
+llm --> ai : válasz hivatkozásokkal
+
+ai --> api : válasz + bizonyítékok
+api -> api : válasz mentése
+api --> ui : válasz + bizonyítékok
+ui --> user : megjelenítés
+
+@enduml
