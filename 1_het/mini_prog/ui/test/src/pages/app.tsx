@@ -133,7 +133,6 @@ export function App() {
   useEffect(() => setName(), []);
   async function loadConversations(id: number) {
     const token = localStorage.getItem("token");
-    //const id = selectedProject?.id;
     const response = await fetch("api/chat/conversations/load", {
       method: "POST",
       headers: {

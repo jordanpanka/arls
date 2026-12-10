@@ -1,9 +1,12 @@
+import logging
 import json
 import os
 import threading
 from datetime import datetime, timezone
 
 from app.config import AGENT_TRACE_DIR, AGENT_TRACE_ENABLED
+
+logger = logging.getLogger(__name__)
 
 
 class TraceCollector:
@@ -27,7 +30,7 @@ class TraceCollector:
             with self._lock, open(path, "a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
         except OSError as e:
-            print("trace write failed:", e)
+            logger.warning("trace write failed: %s", e)
             return None
         return path
 

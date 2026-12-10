@@ -9,6 +9,7 @@ Class membership is taken from the Tree-sitter grammar the ingest already uses
 (``CodeParser``), because Lizard qualifies names only in some languages
 (``UserService::Create`` in C#/Java/C++, plain ``create`` in Python/JS).
 """
+import logging
 import os
 import time
 
@@ -21,6 +22,8 @@ from app.metrics.models import FileMetrics, FunctionMetrics, SkippedFile, Static
 from app.services.evidence_service import language_for_path, normalize_path
 from app.services.file_service import FileService
 from app.services.parse_service import CodeParser
+
+logger = logging.getLogger(__name__)
 
 
 def supported_extensions() -> set[str]:
@@ -77,7 +80,7 @@ class LizardAnalyzer:
             ranges = _class_ranges(path, file.content)
         except Exception as e:
             # Class membership is a nice-to-have; the Lizard numbers stand on their own.
-            print(f"Tree-sitter class scan failed for {path}: {e}")
+            logger.warning("Tree-sitter class scan failed for %s: %s", path, e)
             ranges = None
 
         functions = []
@@ -129,7 +132,7 @@ class LizardAnalyzer:
             try:
                 result.files.append(self.analyze_file(file))
             except Exception as e:
-                print(f"Lizard analysis failed for {path}: {e}")
+                logger.warning("Lizard analysis failed for %s: %s", path, e)
                 result.skipped.append(SkippedFile(path=path, reason="analyzer_error"))
 
         result.durationMs = (time.perf_counter() - started) * 1000

@@ -34,7 +34,6 @@ public class ChatController : ControllerBase
 
         var result=await chatService.LoadConversationsAsync(projectId);
         if(!result.Ok) return BadRequest();
-       // Console.WriteLine(result.Data == null ? "NULL" : result.Data.ToString());
         return Ok(result.Data);
 
     }
@@ -96,8 +95,6 @@ public class ChatController : ControllerBase
         if(uidClaim==null) return Unauthorized();
 
         var result=await chatService.SendMessageAsync(int.Parse(uidClaim),prompt);
-        //Console.WriteLine("BOLDOGSÁÁÁÁÁÁÁG\n");
-       // if(!result.Ok) return BadRequest(result.Error);
         if (!result.Ok) return BadRequest(new { error = result.Error });
         return Ok(result.Data);
     }

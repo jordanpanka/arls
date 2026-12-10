@@ -37,7 +37,6 @@ public class FilesController : ControllerBase
             }
         }
         if(newFileList.Count==0) return BadRequest("File/files with this name already uploaded.");
-        //var resp=await filesService.CheckDuplicates(uidClaim,)
         var result = await filesService.UploadQdrantPythonAsync(int.Parse(uidClaim), newFileList,newFilePath, projectId, invId);
         if (!result.Ok) return BadRequest(result.Error);
 

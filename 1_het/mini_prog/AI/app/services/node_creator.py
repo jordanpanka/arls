@@ -344,9 +344,7 @@ class NodeCreator:
             # LLM-hívások számát, a visszakapott százalékot viszont csak
             # kiírtuk, sehol nem használtuk. Egy CPU-n futó llama3-nál ez
             # önmagában kétszeresére nyújtotta az import idejét.
-            # A metódus alább megmarad; visszakapcsoláshoz elég ez a két sor:
-            # perc=await self.check_summary(code,summary.strip())
-            # print(" A százalékos mgfeleltság" +perc)
+            # A check_summary metódus alább megmarad.
 
             return summary.strip()
         

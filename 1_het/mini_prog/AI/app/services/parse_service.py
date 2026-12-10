@@ -247,11 +247,6 @@ class CodeParser:
 
         return None
         
-    def print_tree(self, node, indent=0):
-        print("  " * indent + f"{node.type} [{node.start_point} - {node.end_point}]")
-        
-        for child in node.children:
-            self.print_tree(child, indent + 1)
             
     def extract_imports(self, node, source_code: bytes) -> list[str]:
         imports = []

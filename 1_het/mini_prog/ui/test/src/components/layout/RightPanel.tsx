@@ -73,7 +73,6 @@ export function RightPanel(rpProps: RightPanelProps) {
     const open = rpProps.open ?? openState;
     const toggle = rpProps.onToggle ?? (() => setOpenState(o => !o));
     const [filesByProjId, setFilesByProjId] = useState<Record<number, FileItem[]>>([]);
-    //const [showWindowAddfile, setShowWindowAddFile] = useState(false);
     const [uploadResult, setUploadResult] = useState("");
     const [file, setFile] = useState<FileList>();
     const [repo, setRepo] = useState<RepoForm>({ owner: "", name: "", reference: "" });

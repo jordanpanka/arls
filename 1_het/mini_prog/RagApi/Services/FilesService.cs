@@ -68,34 +68,6 @@ public class FileService
         return ServiceResult.Success();
     }
 
-    /*public async Task<ServiceResult> CheckDuplicates(int userId, int investigationId, int projectId, IFormFile file, string path)
-    {
-        var exist=await codeDbContext.Files.FirstOrDefaultAsync(f->f.ProjectID==projectId && paths==f.RelativePath && f.Name==file.FileName);
-        if (exist!=null)
-        {
-            var exist=await codeDbContext.Projects.FirstOrDefaultAsync(f->f.ID==projectId && f.InvestigationID==investigationId);
-            if (exist!=null)
-            {
-                var exist=await codeDbContext.Investigation.FirstOrDefaultAsync(f->f.ID==investigationId && f.UserID==userId);
-                if (exist != null)
-                {
-                    return ServiceResult.Fail("File already exist.")
-                }
-                else
-                {
-                    return ServiceResult.Success();
-                }
-            }
-            else
-            {
-                return ServiceResult.Success();
-            }
-        }
-        else
-        {
-            return ServiceResult.Success();
-        }
-    }*/
     public async Task<ServiceResult> CheckDuplicates( int userId,int investigationId,int projectId,IFormFile file,string path)
     {
         var exists = await codeDbContext.Files.AnyAsync(f =>
@@ -157,7 +129,6 @@ public class FileService
 
             var entryRelativePath = NormalizeRelativePath(entry.FullName);
             var extension = Path.GetExtension(entry.Name);
-            //var storedName = $"{Guid.NewGuid()}{extension}";
 
             var dbFile = new DbFile
             {
@@ -300,7 +271,6 @@ public class FileService
             var upsertRes = await httpClient.PutAsJsonAsync($"{configuration["AI:QdrantUrl"]}/collections/{configuration["AI:Collection"]}/points?wait=true", upsertPayload);
             upsertRes.EnsureSuccessStatusCode();
 
-            //return ServiceResult.Success(new { uploaded = docName, chunks = chunk.Count });
 
         }
         return ServiceResult.Success();

@@ -45,9 +45,6 @@ export function ProjectBar(prop: pbProps
     const [projectsByInvId, setProjectsByInvId] = useState<Record<number, Project[]>>({});
     const [investigations, setInvestigations] = useState<Investigation[]>([]);
 
-    //const [selectedConversationId, setSelectedConversationId]=useState<number>(-1);
-    //const [selectedInvId, setSelectedInvId] = useState<number>(-1);
-    //const [selectedProjectId, setSelectedProjectId] = useState<number>(-1);
     const [invOpen, setInvOpen] = useState<Record<number, boolean>>({});
     const [projOpen, setProjOpen] = useState<Record<number, boolean>>({});
     const [openState, setOpenState] = useState(true);
@@ -207,7 +204,7 @@ export function ProjectBar(prop: pbProps
                     fontFamily: "'Inter', sans-serif",
                     flex: 1
                 }}>My Ivestigations</Typography>
-                <IconButton onClick={addInvestigation} /*sx={{color:"#0077b6"}}*/>+</IconButton>
+                <IconButton onClick={addInvestigation}>+</IconButton>
                 <Tooltip title="Hide investigations">
                     <IconButton aria-label="Hide investigations" onClick={toggle} sx={{ height: "auto" }}>
                         <MenuOpenIcon fontSize="small" />
@@ -243,7 +240,6 @@ export function ProjectBar(prop: pbProps
                                     }
                                 }} onClick={async () => {
                                     await loadProjects(inv.id);
-                                    //setNewName(inv.name);
                                     setInvOpen(s => ({ ...s, [inv.id]: !s[inv.id] }));
                                     prop.setSelectedInvId(inv.id);
 
@@ -260,7 +256,7 @@ export function ProjectBar(prop: pbProps
                                             onBlur={() => saveNewInvestName()}
                                             onKeyDown={(e) => {
                                                 if (e.key === "Enter") {
-                                               /* await*/ saveNewInvestName()
+                                               saveNewInvestName()
                                                     setIsRename(false)
                                                 }
                                                 if (e.key === "Escape") {
@@ -306,7 +302,6 @@ export function ProjectBar(prop: pbProps
 
 
                                                 }}>
-                                                    {/*isProjOpen ? "📂" : "📁"*/}
                                                     <span style={{ fontSize: 20, color: "#03045e" }}>{isProjOpen ? "◇" : "◆"}</span>
                                                     {prop.selectedProjectId === project.id && menuState === "project" && isRename ?
                                                         <TextField
@@ -317,7 +312,7 @@ export function ProjectBar(prop: pbProps
                                                             onBlur={() => saveNewProjName()}
                                                             onKeyDown={(e) => {
                                                                 if (e.key === "Enter") {
-                                                                    /* await*/ saveNewProjName()
+                                                                    saveNewProjName()
                                                                     setIsRename(false)
                                                                 }
                                                                 if (e.key === "Escape") {
@@ -350,7 +345,6 @@ export function ProjectBar(prop: pbProps
                                                 <Collapse in={isProjOpen} timeout="auto" unmountOnExit>
                                                     <List disablePadding dense>
                                                         {(prop.conversatuionsByProjId[project.id] ?? []).map(conv => {
-                                                            //const isConvOpen = !!convOpen[conv.id];
                                                             return (
                                                                 <div key={conv.id}>
                                                                     <ListItemButton sx={{
@@ -384,7 +378,7 @@ export function ProjectBar(prop: pbProps
                                                                                 onBlur={() => saveNewConvName()}
                                                                                 onKeyDown={(e) => {
                                                                                     if (e.key === "Enter") {
-                                                                            /* await*/  saveNewConvName()
+                                                                            saveNewConvName()
                                                                                         setIsRename(false)
                                                                                     }
                                                                                     if (e.key === "Escape") {

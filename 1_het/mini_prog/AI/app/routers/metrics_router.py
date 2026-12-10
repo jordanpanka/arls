@@ -1,3 +1,4 @@
+import logging
 import asyncio
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -7,6 +8,8 @@ from app.metrics.graph_metrics import Neo4jGraphMetricsAnalyzer
 from app.metrics.lizard_analyzer import LizardAnalyzer
 from app.metrics.models import GraphMetricsRequest
 from app.models.models import ServiceResult
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/metrics", tags=["api", "metrics"])
 
@@ -26,7 +29,7 @@ async def analyze_static(
     sources = [SourceFile(path=path, content=await file.read()) for file, path in zip(files, paths)]
     # Lizard is CPU bound; keep the event loop free for chat requests.
     result = await asyncio.to_thread(static_analyzer.analyze, sources)
-    print(f"Lizard: {len(result.files)} fajl elemezve, {len(result.skipped)} kihagyva, {result.durationMs:.0f} ms")
+    logger.info("Lizard: %d fajl elemezve, %d kihagyva, %.0f ms", len(result.files), len(result.skipped), result.durationMs)
     return ServiceResult.success(result.model_dump())
 
 
@@ -38,8 +41,8 @@ async def analyze_graph(request: GraphMetricsRequest):
         )
     except Exception as e:
         # Reported, not raised: the backend keeps the static metrics and marks the run partial.
-        print("Graph metrics hiba:", e)
+        logger.warning("Graph metrics hiba: %s", e)
         return ServiceResult.fail(f"Graph metrics failed: {e}")
 
-    print(f"Graf metrikak: {len(result.files)} fajl, {result.dependencyCount} fuggoseg, {result.durationMs:.0f} ms")
+    logger.info("Graf metrikak: %d fajl, %d fuggoseg, %.0f ms", len(result.files), result.dependencyCount, result.durationMs)
     return ServiceResult.success(result.model_dump())

@@ -8,7 +8,6 @@ using UglyToad.PdfPig.Graphics.Colors;
 [Route("/api/investigations")]
 public class ProjectController : ControllerBase
 {
-    //private readonly CodeDbContext codeDbContext;
     private readonly ProjectService projectService;
     public ProjectController(ProjectService ps)
     {
