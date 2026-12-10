@@ -127,12 +127,24 @@ def _note(fig, text: str) -> None:
     renderer = fig.canvas.get_renderer()
     boxes = [ax.get_tightbbox(renderer).transformed(fig.transFigure.inverted()) for ax in fig.axes]
     left = min(b.x0 for b in boxes)
+    boxes += [lg.get_window_extent(renderer).transformed(fig.transFigure.inverted()) for lg in fig.legends]
     bottom = min(b.y0 for b in boxes)
     fig.text(max(left, 0.0), bottom - 0.03, text, ha="left", va="top", fontsize=7.5, color=MUTED)
 
 
 def _side_legend(ax) -> None:
     ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8, borderaxespad=0)
+
+
+def _bottom_legend(fig, ax) -> None:
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    boxes = [a.get_tightbbox(renderer).transformed(fig.transFigure.inverted()) for a in fig.axes]
+    panels = [a.get_position() for a in fig.axes]
+    center = (min(p.x0 for p in panels) + max(p.x1 for p in panels)) / 2
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(center, min(b.y0 for b in boxes) - 0.02),
+               ncol=len(labels), fontsize=8, borderaxespad=0, columnspacing=1.8)
 
 
 def grouped_bars(path: Path, summary: list[dict], metrics: list[tuple[str, str]], ylabel: str,
@@ -144,11 +156,13 @@ def grouped_bars(path: Path, summary: list[dict], metrics: list[tuple[str, str]]
         return None
     import textwrap
     plt = _plt()
-    fig_width, fig_height = 0.98 * len(metrics) + 3.68, 3.6
+    fig_width, fig_height = 0.98 * len(metrics) + 3.68, 3.9
     note = textwrap.fill(note, width=int(fig_width * 15.5))
     note_height = (note.count("\n") + 1) * 9.5 * 1.3 / 72 + 0.1
     fig, ax = plt.subplots(figsize=(fig_width, fig_height), layout="constrained")
-    fig.get_layout_engine().set(rect=(0, note_height / fig_height, 1, 1 - note_height / fig_height))
+    legend_height = 0.4
+    bottom = (note_height + legend_height) / fig_height
+    fig.get_layout_engine().set(rect=(0, bottom, 1, 1 - bottom))
     width = 0.8 / len(strategies)
     for i, strategy in enumerate(strategies):
         xs, ys, low, high = [], [], [], []
@@ -172,7 +186,8 @@ def grouped_bars(path: Path, summary: list[dict], metrics: list[tuple[str, str]]
     ax.set_ylabel(ylabel, fontsize=11.5)
     if ylim:
         ax.set_ylim(*ylim)
-    fig.legend(loc="outside right upper", fontsize=10.5)
+    fig.legend(loc="lower center", bbox_to_anchor=(0.5, note_height / fig_height), ncol=len(strategies),
+               fontsize=10.5, handlelength=1.5, columnspacing=1.8, borderaxespad=0)
     fig.text(0.01, 0.01, note, ha="left", va="bottom", fontsize=9.5, color=MUTED)
     fig.savefig(path, bbox_inches=fig.bbox_inches)
     plt.close(fig)
@@ -195,7 +210,7 @@ def repository_bars(path: Path, rows: list[dict]) -> Path | None:
     lookup = {(r["experiment"], r["strategy"], r["metric"]): r for r in summary if is_number(r.get("mean"))}
     strategies = _ordered(r["strategy"] for r in summary)
     plt = _plt()
-    fig, axes = plt.subplots(1, len(REPOSITORY_METRICS), figsize=(3.6 * len(REPOSITORY_METRICS) + 1.6, 3.8),
+    fig, axes = plt.subplots(1, len(REPOSITORY_METRICS), figsize=(3.6 * len(REPOSITORY_METRICS) + 0.4, 3.8),
                              squeeze=False, sharey=True)
     width = 0.8 / len(strategies)
     for ax, (metric, label) in zip(axes[0], REPOSITORY_METRICS):
@@ -217,7 +232,7 @@ def repository_bars(path: Path, rows: list[dict]) -> Path | None:
         ax.set_title(label, loc="left", fontsize=9.5)
     axes[0][0].set_ylabel("Pontszám (0–1)")
     fig.tight_layout()
-    _side_legend(axes[0][-1])
+    _bottom_legend(fig, axes[0][-1])
     _note(fig, "Kérdésenkénti átlag (az ismétlések előbb átlagolva), kódmetrikákkal futtatott változat; "
                "hibasáv = 95%-os bootstrap CI a repository kérdései felett.")
     fig.savefig(path)
@@ -417,7 +432,7 @@ def cost_quality_chart(path: Path, summary: list[dict], quality: str, quality_la
         ax.xaxis.set_major_formatter(lambda v, _: f"{v:,.0f}".replace(",", " "))
     axes[0][0].set_ylabel(quality_label)
     fig.tight_layout()
-    _side_legend(axes[0][-1])
+    _bottom_legend(fig, axes[0][-1])
     note = "Pont = kérdésenkénti átlag (az ismétlések előbb átlagolva); vonalak = 95%-os bootstrap CI mindkét tengelyen."
     adaptive, agent = "adaptive_rag", "evidence_aware_agentic_rag"
     if adaptive in strategies and agent in strategies:
