@@ -49,11 +49,11 @@ vi.mock("@mui/icons-material/MoreHoriz", () => ({
   default: () => <span>more</span>,
 }));
 
-vi.mock("../RowMenu", () => ({
+vi.mock("../components/investigation/RowMenu", () => ({
   RowMenu: () => <div>RowMenu</div>,
 }));
 
-vi.mock("../NewProject", () => ({
+vi.mock("../components/project/NewProject", () => ({
   NewProject: (p: any) => (
     <div>
       {p.isInv ? "New Investigation Window" : "New Project Window"}
@@ -61,7 +61,7 @@ vi.mock("../NewProject", () => ({
   ),
 }));
 
-vi.mock("../FolderTree", () => ({
+vi.mock("../components/layout/FolderTree", () => ({
   buildTree: () => ({ name: "root", folders: [], files: [] }),
   FolderTree: () => <div>FolderTree</div>,
 }));

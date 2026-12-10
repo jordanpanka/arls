@@ -5,6 +5,7 @@ from app.services.rag_graph import (
     build_context,
     generate_answer,
     rerank_results,
+    NOT_FOUND_EN,
 )
 
 
@@ -70,7 +71,7 @@ async def test_generate_answer_returns_not_found_when_context_empty():
 
     result = await generate_answer(state)
 
-    assert result["answer"] == "Nem találom a dokumentumokban."
+    assert result["answer_en"] == NOT_FOUND_EN
 
 
 @pytest.mark.asyncio
