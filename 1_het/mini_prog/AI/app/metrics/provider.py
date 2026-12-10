@@ -5,12 +5,15 @@ implementation asks the .NET backend, which owns the stored analyses, so the
 workflow never touches database tables and always sees the same numbers as
 the dashboard.
 """
+import logging
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
 import httpx
 
 from app.config import BACKEND_URL, INTERNAL_API_KEY
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -30,6 +33,7 @@ class MetricsQuery:
     include_repository: bool = False
     focus: str = "general"
     limit: int = 5
+    production_only: bool = False
 
 
 class MetricsProvider(Protocol):
@@ -53,6 +57,7 @@ class BackendMetricsProvider:
             "includeRepository": query.include_repository,
             "focus": query.focus,
             "limit": query.limit,
+            "productionOnly": query.production_only,
         }
         url = f"{self.base_url}/api/internal/projects/{query.project_id}/metrics/evidence"
 
@@ -61,13 +66,13 @@ class BackendMetricsProvider:
                 response = await client.post(url, json=body, headers={"X-Internal-Key": self.api_key})
         except httpx.HTTPError as e:
             # Metrics are supplementary evidence: answering without them beats failing.
-            print("Metrics backend unreachable:", e)
+            logger.warning("Metrics backend unreachable: %s", e)
             return None
 
         if response.status_code == 404:
             return None
         if response.status_code != 200:
-            print(f"Metrics backend error {response.status_code}: {response.text[:200]}")
+            logger.warning("Metrics backend error %s: %s", response.status_code, response.text[:200])
             return None
 
         data = response.json()

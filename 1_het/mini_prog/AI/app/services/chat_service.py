@@ -1,3 +1,4 @@
+import logging
 import asyncio
 import re
 import time
@@ -9,6 +10,7 @@ from app.models.models import ServiceResult, ChatRequest, ChatResponse
 from app.services.file_service import FileService
 from app.config import CHAT_DEFAULT_MODE, QDRANT_URL, QDRANT_COLLECTION, ROUTER_ESCALATION
 from app.services.ollama_call import call_llm, record_llm_usage
+from app.services.pipeline_retrieval import seed_symbol_hits
 from app.services.rag_graph import rag_graph
 from app.agents.config import AGENT_MODES, AgentConfig, UnknownAblationError, config_for
 from app.agents.graph import AgentDeps, default_llm, run_agent
@@ -19,21 +21,19 @@ from app.evidence.store import EvidenceStore
 from app.tools.base import Scope
 from app.tools.defaults import default_tool_deps
 
+logger = logging.getLogger(__name__)
+
 #langgraph nélküli válaszgenerálás
 async def send_message_async(prompt: ChatRequest) -> ServiceResult:
     async with httpx.AsyncClient(timeout=10000) as http_client:
         # text -> embedding
-        #JAVITAS
         file_service=FileService()
         vec = await file_service.embed(http_client, prompt.prompt)
         
         results_sum=await search_vector("summary",vec,http_client)
         results_code=await search_vector("code",vec,http_client)
         results_text=await search_vector("text",vec,http_client)
-        print(f"code: {len(results_code)}")
-        print(f"sum: {len(results_sum)}")
-        print(f"text: {len(results_text)}")
-        #print("még jóóóó 1")
+        logger.debug("code: %d, sum: %d, text: %d", len(results_code), len(results_sum), len(results_text))
 
         if len(results_sum)+len(results_code)+len(results_text) == 0:
             return ServiceResult.success({
@@ -43,34 +43,25 @@ async def send_message_async(prompt: ChatRequest) -> ServiceResult:
         # context összeállítása
         all_results = results_sum + results_code + results_text
         
-        for r in all_results:
-            print(r.get("score", 0))
+        logger.debug("scores: %s", [r.get("score", 0) for r in all_results])
 
         # score alapján csökkenő sorrend, bizonyos score felett rakom cak bele JAVITAS
         top_results = sorted(
             [r for r in all_results if r.get("score", 0) >= 0.35],
-            #all_results,
             key=lambda r: r.get("score", 0),
             reverse=True
         )[:5]
-        print("TOP EREDMÉNYEK SZÁMA:")
-        print(len(top_results))
+        logger.debug("top results: %d", len(top_results))
         if not top_results:
             return ServiceResult.success({
                 "answer": "Nem találom a dokumentumokban."
             })
         context_parts = []
         create_context(top_results,context_parts)
-        #create_context(results_code,context_parts)
         
-        #create_context(results_sum,context_parts)
-        #create_context(results_text,context_parts)
 
         context = "\n\n---\n\n".join(context_parts)
-        print("CONTEXT")
-        print(context)
-        print("context vége")
-        #print("még jóóóó 2")
+        logger.debug("context:\n%s", context)
 
         # prompt
         final_prompt = f"""Te egy asszisztens vagy, aki KIZÁRÓLAG az alábbi KONTEKSZTUS alapján válaszol.
@@ -87,14 +78,15 @@ async def send_message_async(prompt: ChatRequest) -> ServiceResult:
 
         answer = await call_llm(final_prompt) or " "
 
-        print("A válasz:", answer)
+        logger.debug("answer: %s", answer)
 
         return ServiceResult.success({
             "answer": answer
         })
 LEGACY_MODES: dict[str, dict] = {
     "selective_rag": {},
-    "vector_rag": {"use_graph": False, "needs_rerank": False, "use_metrics": False},
+    "vector_rag": {"use_graph": False, "needs_rerank": False, "use_metrics": False,
+                   "use_seed_symbols": False, "use_graph_expansion": False, "use_test_references": False},
     "hybrid_rag": {"use_graph": True, "needs_rerank": True, "use_metrics": True},
 }
 MODE_ALIASES = {"langgraph": "selective_rag", "rag": "selective_rag", "agentic": "evidence_aware_agentic_rag", "auto": ADAPTIVE_MODE}
@@ -232,6 +224,9 @@ async def _run_agentic(prompt: ChatRequest, mode: str, run_id: str, trace, deps:
     deps = deps or default_agent_deps(trace)
     backstop = config.timeout_s + 3 * config.llm_timeout_s + 30
     routing = {"classification": classification, "route": route, "usage": usage} if route else {}
+    lookup = getattr(deps.tools, "payload_lookup", None)
+    if not seed_hits and config.enable_seed_retrieval and lookup is not None:
+        seed_hits = await symbol_seed_hits(prompt, classification, lookup)
     if seed_hits:
         routing["seed_hits"] = seed_hits
 
@@ -265,6 +260,21 @@ async def _run_agentic(prompt: ChatRequest, mode: str, run_id: str, trace, deps:
         execution=final.get("execution"),
         patternAnalysis=pattern_response(final.get("pattern_analysis"), store),
     )
+
+
+async def symbol_seed_hits(prompt: ChatRequest, classification: dict | None, lookup) -> list[dict]:
+    state = {
+        "user_id": prompt.userId,
+        "investigation_id": prompt.investigationId,
+        "project_id": prompt.projectId,
+        "question": prompt.prompt,
+        "question_en": (classification or {}).get("question_en") or prompt.prompt,
+    }
+    try:
+        return await seed_symbol_hits(state, lookup)
+    except Exception as e:
+        logger.warning("symbol_seed_hits hiba: %s", e)
+        return []
 
 
 def pattern_response(analysis: dict | None, store: EvidenceStore) -> dict | None:

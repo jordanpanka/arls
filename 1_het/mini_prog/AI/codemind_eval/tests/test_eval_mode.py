@@ -79,7 +79,8 @@ async def test_unknown_strategy_is_rejected():
 
 
 @pytest.mark.parametrize("strategy,overrides", [
-    ("vector_rag", {"use_graph": False, "needs_rerank": False, "use_metrics": False}),
+    ("vector_rag", {"use_graph": False, "needs_rerank": False, "use_metrics": False,
+                    "use_seed_symbols": False, "use_graph_expansion": False, "use_test_references": False}),
     ("selective_rag", None),
     ("hybrid_rag", {"use_graph": True, "needs_rerank": True, "use_metrics": True}),
 ])

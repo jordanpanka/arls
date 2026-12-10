@@ -18,6 +18,11 @@ GEN_MODEL_CLOUD = os.getenv("GEN_MODEL_CLOUD")
 EMBED_MODEL_CLOUD = os.getenv("EMBED_MODEL_CLOUD") or os.getenv("OLLAMA_EMBED_MODEL")
 EMBED_BASE_URL = os.getenv("EMBED_BASE_URL", f"{OLLAMA_URL}/api")
 
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").lower()
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "http://rtxsrv.aut.bme.hu:4000/v1")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "aut-llm")
+
 # Dimension of EMBED_MODEL output. embeddinggemma -> 768.
 EMBED_DIM = int(os.getenv("EMBED_DIM", "768"))
 
@@ -33,6 +38,10 @@ INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "local-dev-internal-key-change-
 
 CHAT_DEFAULT_MODE = os.getenv("CHAT_DEFAULT_MODE", "adaptive_rag")
 ROUTER_ESCALATION = os.getenv("ROUTER_ESCALATION", "true").lower() in ("1", "true", "yes")
+LLM_LOCAL_FALLBACK = os.getenv("LLM_LOCAL_FALLBACK", "true").lower() in ("1", "true", "yes")
+HIERARCHY_SUMMARIES = os.getenv("HIERARCHY_SUMMARIES", "true").lower() in ("1", "true", "yes")
+SPARSE_VECTORS = os.getenv("SPARSE_VECTORS", "false").lower() in ("1", "true", "yes")
+SPARSE_VECTOR_NAME = os.getenv("SPARSE_VECTOR_NAME", "bm25")
 AGENT_TRACE_ENABLED = os.getenv("AGENT_TRACE_ENABLED", "true").lower() in ("1", "true", "yes")
 AGENT_TRACE_DIR = os.getenv(
     "AGENT_TRACE_DIR",

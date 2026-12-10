@@ -184,4 +184,5 @@ def test_metrics_rules_only_reach_the_prompt_with_metrics():
     graph = rag_graph.rag_graph.get_graph()
     edges = {(e.source, e.target) for e in graph.edges}
     assert ("retrieve_metrics", "prepare_evidence") in edges
-    assert ("rerank_results", "retrieve_metrics") in edges
+    assert ("rerank_results", "expand_context") in edges
+    assert ("expand_context", "retrieve_metrics") in edges

@@ -1,3 +1,4 @@
+import logging
 import io
 from pypdf import PdfReader
 from fastapi import UploadFile
@@ -8,7 +9,7 @@ import httpx
 
 from fastapi import UploadFile
 
-from app.config import EMBED_BASE_URL, EMBED_MODEL_CLOUD, OLLAMA_API_KEY, OLLAMA_BASE_URL, QDRANT_URL, QDRANT_COLLECTION, EMBED_MODEL, OLLAMA_URL
+from app.config import EMBED_BASE_URL, EMBED_MODEL_CLOUD, HIERARCHY_SUMMARIES, OLLAMA_API_KEY, OLLAMA_BASE_URL, QDRANT_URL, QDRANT_COLLECTION, EMBED_MODEL, OLLAMA_URL, SPARSE_VECTOR_NAME, SPARSE_VECTORS
 from app.models.models import Ids, ServiceResult
 from app.services.parse_service import CodeParser
 from app.services.node_creator import NodeCreator
@@ -20,6 +21,13 @@ from fastapi import UploadFile, Form, File
 from app.services.neo4j_service import Neo4jService
 from app.services.evidence_service import language_for_path
 from app.patterns.structure import parse_source, type_relations
+from app.services.hierarchy_service import build_hierarchy
+from app.services.ollama_call import call_llm
+from app.services.sparse import sparse_vector
+from app.services.symbol_metadata import annotations, owner_index, owner_of, qualified_name
+from app.tools.base import Scope
+
+logger = logging.getLogger(__name__)
 
 class FileService:
 
@@ -171,11 +179,13 @@ class FileService:
                                 file_path=paths[i],
                                 file_name=files[i].filename
                             )
+                            owners = owner_index(relations.get("methods"))
                             for node in nodes:
                                 kind = node.metadata.get("kind")
                                 name = node.metadata.get("name")
                                 start_line = node.metadata.get("start_line")
                                 end_line = node.metadata.get("end_line")
+                                owner = owner_of(name, start_line, owners) if kind == "function" else None
                                                     
                                 if kind == "class":
                                     neo4j_service.save_class(
@@ -208,15 +218,15 @@ class FileService:
                                 # "summary" néven is 768 dimenziót vár.
                                 if not code or not summary:
                                     skipped_nodes += 1
-                                    print(f"Kihagyva (üres embedding): {paths[i]} -> {node.metadata.get('name')}")
+                                    logger.info("Kihagyva (üres embedding): %s -> %s", paths[i], node.metadata.get('name'))
                                     continue
 
+                                vectors = {"code": code, "summary": summary}
+                                if SPARSE_VECTORS:
+                                    vectors[SPARSE_VECTOR_NAME] = sparse_vector(f"{name or ''} {node.text} {node.metadata['summary']}")
                                 points.append({
                                     "id":str(uuid.uuid4()),
-                                    "vector":{
-                                        "code":code,
-                                        "summary":summary
-                                    },
+                                    "vector":vectors,
                                     "payload":{
                                         "userId":user_id,
                                         "investigationId": inv_id,
@@ -230,7 +240,10 @@ class FileService:
                                         "start_line": node.metadata.get("start_line"),
                                         "end_line": node.metadata.get("end_line"),
                                         "ts_type": node.metadata.get("ts_type"),
-                                        "language": language_for_path(paths[i])
+                                        "language": language_for_path(paths[i]),
+                                        "owner": owner,
+                                        "qualified_name": qualified_name(name, owner),
+                                        "annotations": annotations(node.text, name) if kind == "function" else [],
                                     }
                                         
                                 })
@@ -283,7 +296,7 @@ class FileService:
                                 text_vec=await self.embed(http_client,node.text)
                                 if not text_vec:
                                     skipped_nodes += 1
-                                    print(f"Kihagyva (üres embedding): {paths[i]}")
+                                    logger.info("Kihagyva (üres embedding): %s", paths[i])
                                     continue
                                 points.append({
                                     "id":str(uuid.uuid4()),
@@ -308,10 +321,9 @@ class FileService:
                     
                 
                 # Text -> chunks
-                # chunk = chunk_text(text, 800, 170)
                 if not points:
                     
-                    print(f"Nincs feltöltendő pont ({skipped_nodes} node kihagyva)")
+                    logger.info("Nincs feltöltendő pont (%d node kihagyva)", skipped_nodes)
                     return ServiceResult.success({"indexed": 0, "skipped": skipped_nodes})
 
 
@@ -325,7 +337,14 @@ class FileService:
                 )
                 upsert_res.raise_for_status()
 
-                return ServiceResult.success({"indexed": len(points), "skipped": skipped_nodes})
+                hierarchy = None
+                if HIERARCHY_SUMMARIES:
+                    try:
+                        hierarchy = await build_hierarchy(Scope(user_id, inv_id, project_id), call_llm, self.embed)
+                    except Exception as e:
+                        logger.warning("Hierarchia-osszefoglalo hiba: %s", e)
+
+                return ServiceResult.success({"indexed": len(points), "skipped": skipped_nodes, "hierarchy": hierarchy})
         finally:
             neo4j_service.close()  
         
@@ -367,16 +386,13 @@ class FileService:
     async def process_code_file(self,file: UploadFile, path:str)->List[TextNode]:
             c_parser=CodeParser()
             tree, source_code=await c_parser.parse_code_to_tree(file,path)
-            print("AST SYNTAX TREE")
-            c_parser.print_tree(tree.root_node)
             classnodes, functionnodes=c_parser.extract_class_function_nodes(tree.root_node)
-            print("CLASS NODES:", len(classnodes))
-            print("FUNCTION NODES:", len(functionnodes))   
+            logger.debug("class nodes: %d, function nodes: %d", len(classnodes), len(functionnodes))
             relations = c_parser.extract_graph_relations(tree, source_code)
             try:
                 relations["type_relations"] = type_relations(parse_source(path, source_code))
             except Exception as e:
-                print(f"Type relation extraction skipped for {path}: {type(e).__name__}")
+                logger.info("Type relation extraction skipped for %s: %s", path, type(e).__name__)
                 relations["type_relations"] = type_relations(None)
             nodecreator=NodeCreator()
             llamaindexnodes=[]
@@ -388,8 +404,7 @@ class FileService:
                 
             for node in llamaindexnodes:
                 summary= await nodecreator.generate_summary_to_node(node)
-                print("Az összefoglaló")
-                print(summary)
+                logger.debug("summary: %s", summary)
                 node.metadata["summary"] = summary
             return llamaindexnodes, relations
         

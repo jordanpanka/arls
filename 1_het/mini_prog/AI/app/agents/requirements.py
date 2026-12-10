@@ -72,6 +72,12 @@ INTENT_PATTERNS: dict[str, list[str]] = {
         r"\btervezési mint\w*\b", r"\bmint(a|át|ák|ákat)\b.*\b(alkalmaz|használ|javasol)\w*", r"\brefaktor\w*\b",
         r"\begyszerűsít\w*\b", r"\bátszervez\w*\b", r"\bátír\w* nélkül\b",
     ],
+    "pattern_advice": [
+        r"\b(should|could|would|can) (i|we|it|this|they)\b", r"\b(should|could|would)\b.*\b(use|apply|adopt|introduce)\b", r"\b(recommend|suggest|propos|introduc|apply|refactor|restructur|simplif)\w*\b",
+        r"\bbest way to\b", r"\btoo many (if|ifs|switch|case|cases|conditions|conditionals)\b",
+        r"\bwithout (rewriting|changing|modifying|touching)\b",
+        r"\bjavasol\w*\b", r"\brefaktor\w*\b", r"\begyszerűsít\w*\b", r"\bátszervez\w*\b", r"\bérdemes\b", r"\bkellene\b",
+    ],
     "architecture": [
         r"\barchitect\w*\b", r"\bresponsibilit(y|ies)\b", r"\binherit\w*\b", r"\bextension points?\b",
         r"\bcompatib\w*\b", r"\bcompos(e|es|ed|ing|ition)\b", r"\bintegrat(e|ed|es|ing|ion)\b",

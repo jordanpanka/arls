@@ -1,10 +1,24 @@
+import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
 import httpx
 
-from app.config import GEN_MODEL, GEN_MODEL_CLOUD, OLLAMA_API_KEY, OLLAMA_BASE_URL, OLLAMA_URL
+from app.config import (
+    GEN_MODEL,
+    GEN_MODEL_CLOUD,
+    LLM_LOCAL_FALLBACK,
+    LLM_PROVIDER,
+    OLLAMA_API_KEY,
+    OLLAMA_BASE_URL,
+    OLLAMA_URL,
+    OPENAI_API_KEY,
+    OPENAI_BASE_URL,
+    OPENAI_MODEL,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -68,8 +82,23 @@ async def call_llm_with_usage(prompt: str, json_mode: bool = False, timeout: flo
 async def _call(prompt: str, json_mode: bool, timeout: float, model: str | None, base_url: str | None,
                 options: dict | None) -> LlmResult:
     if base_url:
-        headers = {"Authorization": f"Bearer {OLLAMA_API_KEY}"} if OLLAMA_API_KEY else {}
-        return await _generate(base_url, model or GEN_MODEL, headers, prompt, json_mode, timeout, options)
+        if _is_openai_url(base_url):
+            return await _chat_completions(base_url, model or OPENAI_MODEL, _bearer(OPENAI_API_KEY), prompt,
+                                           json_mode, timeout, options)
+        return await _generate(base_url, model or GEN_MODEL, _bearer(OLLAMA_API_KEY), prompt, json_mode, timeout,
+                               options)
+
+    if LLM_PROVIDER == "openai":
+        try:
+            return await _chat_completions(OPENAI_BASE_URL, model or OPENAI_MODEL, _bearer(OPENAI_API_KEY), prompt,
+                                           json_mode, timeout, options)
+        except httpx.HTTPError as e:
+            _record_failure(e, model or OPENAI_MODEL)
+            if not LLM_LOCAL_FALLBACK:
+                raise
+            logger.warning("OpenAI-kompatibilis LLM hiba, helyi modellre váltás: %s", e)
+            return await _generate(f"{OLLAMA_URL.rstrip('/')}/api", GEN_MODEL, {}, prompt, json_mode, timeout,
+                                   options)
 
     if not OLLAMA_API_KEY:
         return await _generate(OLLAMA_BASE_URL, model or GEN_MODEL_CLOUD or GEN_MODEL, {}, prompt, json_mode, timeout, options)
@@ -86,7 +115,9 @@ async def _call(prompt: str, json_mode: bool, timeout: float, model: str | None,
         )
     except httpx.HTTPError as e:
         _record_failure(e, model or GEN_MODEL_CLOUD)
-        print("Ollama Cloud hiba, helyi modellre váltás:", e)
+        if not LLM_LOCAL_FALLBACK:
+            raise
+        logger.warning("Ollama Cloud hiba, helyi modellre váltás: %s", e)
         return await _generate(f"{OLLAMA_URL.rstrip('/')}/api", model or GEN_MODEL, {}, prompt, json_mode, timeout, options)
 
 
@@ -119,6 +150,53 @@ async def _generate(base_url: str, model: str, headers: dict, prompt: str, json_
             input_tokens=_optional_count(data.get("prompt_eval_count")),
             output_tokens=_optional_count(data.get("eval_count")),
         ), model)
+
+
+def _bearer(api_key: str | None) -> dict:
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+
+def _is_openai_url(base_url: str) -> bool:
+    return base_url.rstrip("/").endswith("/v1")
+
+
+def _chat_options(options: dict | None) -> dict:
+    if not options:
+        return {}
+    mapped = {key: options[key] for key in ("temperature", "seed", "top_p") if key in options}
+    if "num_predict" in options:
+        mapped["max_tokens"] = options["num_predict"]
+    return mapped
+
+
+async def _chat_completions(base_url: str, model: str, headers: dict, prompt: str, json_mode: bool, timeout: float,
+                            options: dict | None = None) -> LlmResult:
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+        **_chat_options(options),
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        response = await client.post(url, headers=headers, json=body)
+        if json_mode and response.status_code in (400, 422):
+            body.pop("response_format")
+            response = await client.post(url, headers=headers, json=body)
+
+        response.raise_for_status()
+
+        data = response.json()
+
+    usage = data.get("usage") or {}
+    return _record(LlmResult(
+        text=data["choices"][0]["message"].get("content") or "",
+        input_tokens=_optional_count(usage.get("prompt_tokens")),
+        output_tokens=_optional_count(usage.get("completion_tokens")),
+    ), model)
 
 
 async def call_llm(prompt: str) -> str:

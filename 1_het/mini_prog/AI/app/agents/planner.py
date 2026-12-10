@@ -190,6 +190,8 @@ def fallback_calls(
                     add("find_type_usages", {"symbol": symbol}, f"code that depends on the type {target}")
                 add("get_callers", {"symbol": symbol, "depth": 2}, f"transitive callers of {target}")
                 add("trace_dependencies", {"target": symbol, "direction": "incoming"}, f"files depending on {target}")
+                if not _attempted(tool_log, "find_tests_for", "target", symbol):
+                    add("find_tests_for", {"target": symbol}, f"tests that cover {target}")
             else:
                 add("semantic_code_search", {"query": question_en[:400]}, "find the component in question")
 

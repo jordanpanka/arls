@@ -1,10 +1,11 @@
+import logging
 from typing import TypedDict, List
 import httpx
 import json
 import time
 from langgraph.graph import StateGraph, END
 
-from app.config import GEN_MODEL_CLOUD, OLLAMA_API_KEY, OLLAMA_BASE_URL, QDRANT_URL, QDRANT_COLLECTION, GEN_MODEL, OLLAMA_URL
+from app.config import GEN_MODEL_CLOUD, OLLAMA_API_KEY, OLLAMA_BASE_URL, QDRANT_URL, QDRANT_COLLECTION, GEN_MODEL, OLLAMA_URL, SPARSE_VECTOR_NAME, SPARSE_VECTORS
 from app.services.file_service import FileService
 from app.services.ollama_call import call_llm
 from app.services.neo4j_service import Neo4jService
@@ -20,6 +21,31 @@ from app.services.evidence_service import (
 )
 from app.metrics.intent import detect_metrics_intent
 from app.metrics.provider import BackendMetricsProvider, MetricsProvider, MetricsQuery, SymbolRef
+from app.metrics.ranking import production_hotspots, ranking_text
+from app.services.pipeline_retrieval import (
+    annotation_hits,
+    answer_check_prompt,
+    code_text,
+    expansion_hits,
+    graph_test_hits,
+    hierarchy_hits,
+    lexical_score,
+    lexical_terms,
+    merge_results,
+    needs_answer_check,
+    related_test_hits,
+    seed_symbol_hits,
+    short_summary,
+    sparse_results,
+    state_scope,
+    unsupported_identifiers,
+)
+from app.services.sparse import sparse_vector
+from app.tools.code_graph import GRAPH_CACHE, CodeGraph
+from app.tools.defaults import neo4j_graph_loader, qdrant_payload_lookup, scope_filter
+from app.tools.source_client import BackendSourceClient
+
+logger = logging.getLogger(__name__)
 
 # Replaceable (tests, or a future adaptive retrieval layer) without touching the graph.
 metrics_provider: MetricsProvider = BackendMetricsProvider()
@@ -27,6 +53,22 @@ metrics_provider: MetricsProvider = BackendMetricsProvider()
 # Entities whose metrics may be requested for one question; keeps the prompt small.
 MAX_METRIC_FILES = 5
 MAX_METRIC_SYMBOLS = 5
+
+MAX_TOP_RESULTS = 8
+MAX_SEED_RESULTS = 6
+RANKING_CANDIDATES = 25
+MIN_VECTOR_SCORE = 0.35
+payload_lookup = qdrant_payload_lookup
+source_search = BackendSourceClient().search
+
+
+async def code_graph_loader(scope) -> CodeGraph:
+    key = f"pipeline|{scope.user_id}|{scope.investigation_id}|{scope.project_id}"
+    graph = GRAPH_CACHE.get(key)
+    if graph is None:
+        graph = CodeGraph(await neo4j_graph_loader(scope))
+        GRAPH_CACHE.put(key, graph)
+    return graph
 
 
 class RagState(TypedDict, total=False):
@@ -65,6 +107,13 @@ class RagState(TypedDict, total=False):
     
     use_graph: bool
     needs_rerank: bool
+    use_seed_symbols: bool
+    use_graph_expansion: bool
+    use_test_references: bool
+    use_answer_check: bool
+    use_sparse: bool
+    seed_results: List[dict]
+    unsupported_identifiers: List[str]
 
     # Code metrics as a third evidence source. use_metrics/metrics_scope come from
     # an isolated, replaceable decision (app.metrics.intent); metrics_results is the
@@ -74,6 +123,7 @@ class RagState(TypedDict, total=False):
     metrics_focus: str
     metrics_results: dict | None
     metrics_context: str
+    metrics_ranking: str
     metrics_time_ms: float
     #for testing
     ground_truth: str
@@ -232,7 +282,7 @@ async def classify_question(state: RagState) -> RagState:
         # kereses is tobbet er, mint egy ures.
         classification = parse_classification(raw_answer, question)
 
-        print(f"Nyelv: {classification['language']} ({classification['language_name']}) | Angol kerdes: {classification['question_en']}")
+        logger.info("Nyelv: %s (%s) | Angol kerdes: %s", classification['language'], classification['language_name'], classification['question_en'])
 
         return {
             **state,
@@ -243,7 +293,7 @@ async def classify_question(state: RagState) -> RagState:
         # A forditas is itt bukik el, ezert a fallback angolnak veszi a kerdest:
         # igy a valasz a kerdes eredeti nyelven szuletik, mint a pivot elott.
         # Rosszabb, mint a forditott ut, de hasznalhato valaszt ad.
-        print("classify_question hiba:", e)
+        logger.warning("classify_question hiba: %s", e)
         return {
             **state,
             **FALLBACK_CLASSIFICATION,
@@ -366,7 +416,7 @@ async def rephrase_question(state: RagState) ->RagState:
         "rephrased_question":rewritten_query
     }
     '''except Exception as e:
-        print("rephrase_question hiba:", e)
+        logger.warning("rephrase_question hiba: %s", e)
         return {
             **state,
             "rephrased_question": start_question
@@ -375,7 +425,7 @@ async def rephrase_question(state: RagState) ->RagState:
 def plan_metrics(state: RagState) -> dict:
     intent = detect_metrics_intent(state.get("question_en") or state.get("question", ""))
     if intent.use_metrics:
-        print(f"Metrika-bizonyitek: scope={intent.scope}, focus={intent.focus}, egyezes={intent.matched}")
+        logger.info("Metrika-bizonyitek: scope=%s, focus=%s, egyezes=%s", intent.scope, intent.focus, intent.matched)
     return {
         "use_metrics": intent.use_metrics,
         "metrics_scope": intent.scope,
@@ -480,15 +530,22 @@ async def retrieve_metrics(state: RagState) -> RagState:
             symbols=symbols,
             include_repository=include_repository,
             focus=state.get("metrics_focus", "general"),
-            limit=MAX_METRIC_FILES,
+            limit=RANKING_CANDIDATES if include_repository else MAX_METRIC_FILES,
+            production_only=include_repository,
         ))
     except Exception as e:
-        print("retrieve_metrics hiba:", e)
+        logger.warning("retrieve_metrics hiba: %s", e)
         results = None
+
+    ranking = ""
+    if include_repository and results:
+        results = production_hotspots(results, MAX_METRIC_FILES)
+        ranking = ranking_text(results.get("rankingCandidates") or [])
 
     return {
         **state,
         "metrics_results": results,
+        "metrics_ranking": ranking,
         "metrics_time_ms": (time.perf_counter() - start_time) * 1000
     }
     
@@ -500,7 +557,7 @@ async def embed_question(state: RagState) -> RagState:
         or ""
     )
 
-    print("Embedding keresési szöveg:", text_for_embedding)
+    logger.debug("Embedding keresési szöveg: %s", text_for_embedding)
 
     async with httpx.AsyncClient(timeout=10000) as http_client:
         file_service = FileService()
@@ -568,6 +625,23 @@ async def search_vector(
     return data.get("result", [])
 
 
+async def search_sparse(state: RagState, http_client: httpx.AsyncClient, limit: int = 5) -> List[dict]:
+    query = state.get("question_en") or state.get("question") or ""
+    payload = {
+        "vector": {"name": SPARSE_VECTOR_NAME, "vector": sparse_vector(query)},
+        "limit": limit,
+        "with_payload": True,
+        "filter": {"must": scope_filter(state_scope(state))},
+    }
+    try:
+        response = await http_client.post(f"{QDRANT_URL}/collections/{QDRANT_COLLECTION}/points/search", json=payload)
+        response.raise_for_status()
+    except httpx.HTTPError as e:
+        logger.warning("search_sparse hiba: %s", e)
+        return []
+    return response.json().get("result", [])
+
+
 async def search_qdrant(state: RagState) -> RagState:
     #teszt
     start_time = time.perf_counter()
@@ -588,11 +662,20 @@ async def search_qdrant(state: RagState) -> RagState:
             for result in vector_results:
                 result["matched_vector"] = vector_name
                 results.append(result)
-    print("RESULTS:", len(results))
+        if SPARSE_VECTORS and state.get("use_sparse", True):
+            sparse_raw = await search_sparse(state, http_client)
+            results.extend(sparse_results(sparse_raw))
+    seeds = []
+    if state.get("use_seed_symbols", True):
+        seeds = await hierarchy_hits(state, payload_lookup)
+        seeds += await seed_symbol_hits(state, payload_lookup)
+        seeds += await annotation_hits(state, source_search, payload_lookup)
+        seeds = merge_results(seeds, [], MAX_SEED_RESULTS)
+    logger.debug("results: %d, seeds: %d", len(results), len(seeds))
     return {
         **state,
         "results": results,
-        #test
+        "seed_results": seeds,
         "retrieval_time_ms":(time.perf_counter()-start_time)*1000
     }
 
@@ -600,16 +683,16 @@ async def search_qdrant(state: RagState) -> RagState:
 async def filter_results(state: RagState) -> RagState:
     results = state.get("results", [])
 
-    top_results = sorted(
-        [r for r in results if r.get("score", 0) >= 0.35],
+    vector_results = sorted(
+        [r for r in results if r.get("score", 0) >= MIN_VECTOR_SCORE],
         key=lambda r: r.get("score", 0),
         reverse=True
-    )[:5]
-    print("TOP_RESULTS: ",len(top_results))
+    )
+    top_results = merge_results(state.get("seed_results") or [], vector_results, MAX_TOP_RESULTS)
+    logger.debug("top results: %d", len(top_results))
     return {
         **state,
         "top_results": top_results,
-        #test
         "retrieved_count": len(top_results)
     }
 
@@ -685,7 +768,6 @@ async def build_context(state: RagState) -> RagState:
         _, source_ids = build_code_evidence(top_results)
 
     context_parts = []
-    #test
     retrieved_contexts = []
 
 
@@ -704,38 +786,29 @@ async def build_context(state: RagState) -> RagState:
         else:
             lines = "unknown"
 
-        text = (
-            payload.get("content")
-            or payload.get("chunk")
-            or payload.get("page_content")
-            or payload.get("text")
-            or payload.get("summary")
-            or payload.get("code")
-            or payload.get("description")
-            or ""
-        )
+        text = code_text(payload)
 
         if not isinstance(text, str):
             text = json.dumps(text, ensure_ascii=False)
 
         if not text.strip():
-            print("Üres payload szöveg. Elérhető payload kulcsok:", list(payload.keys()))
-            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            logger.debug("Üres payload szöveg. Elérhető payload kulcsok: %s", list(payload.keys()))
             continue
 
         # A cimkek is angolul: a kontextus nyelve erosen befolyasolja, milyen
         # nyelven valaszol a modell, es itt angol valaszt akarunk.
+        summary = short_summary(payload)
         context_parts.append(
             f"[{source_id}]\n"
             f"File: {path}\n"
             f"Lines: {lines}\n"
             f"Symbol: {name}\n"
             f"Kind: {kind}\n"
-            f"Matched vector: {matched_vector}\n\n"
-            f"Code:\n{text}"
+            f"Matched vector: {matched_vector}\n"
+            + (f"Summary: {summary}\n" if summary else "")
+            + f"\nCode:\n{text}"
         )
         
-        #test
         retrieved_contexts.append(text)
         context_evidence.append({
             "alias": source_id,
@@ -766,15 +839,17 @@ async def build_context(state: RagState) -> RagState:
     if metrics_context:
         context += "\n\n===== CODE METRICS (measured, not estimated) =====\n\n"
         context += metrics_context
+        if state.get("metrics_ranking"):
+            context += "\n\n===== PRIORITY RANKING (computed from the measured metrics) =====\n\n"
+            context += state["metrics_ranking"]
         context = context.lstrip()
         context_evidence.extend(_metric_context_evidence(state.get("evidence")))
 
-    print("Keresési kontextus:", context)
+    logger.debug("Keresési kontextus: %s", context)
 
     return {
         **state,
         "context": context,
-        #test
         "retrieved_contexts": retrieved_contexts,
         "retrieved_count": len(retrieved_contexts),
         "context_evidence": context_evidence,
@@ -791,6 +866,9 @@ METRICS_RULES = """
     Code metrics rules:
     - Every number about complexity, size, parameters, fan-in, fan-out,
       dependencies or cycles MUST be copied exactly from the CODE METRICS section.
+    - For "which N ..." or prioritization questions, use the PRIORITY RANKING or
+      the hotspot lists as given: keep their order, copy names, files and line
+      ranges exactly, and say how the ranking was computed.
     - Never estimate, round differently or invent a metric. If a metric is
       missing or marked unavailable, say that it is not available.
     - Reference metric statements with their identifier, e.g. [METRIC_1].
@@ -811,7 +889,6 @@ async def generate_answer(state: RagState) -> RagState:
         return {
             **state,
             "answer_en": NOT_FOUND_EN,
-            #test
             "generation_time_ms": (time.perf_counter() - start_time) * 1000,
             "total_time_ms": state.get("retrieval_time_ms", 0) + ((time.perf_counter() - start_time) * 1000)
         }
@@ -822,10 +899,21 @@ async def generate_answer(state: RagState) -> RagState:
 
     Rules:
     - Always answer in English, whatever language anything else is written in.
-    - If the answer is not in the context, say exactly: "{NOT_FOUND_EN}"
+    - If nothing in the context is relevant to the question, say exactly: "{NOT_FOUND_EN}"
+    - If the context answers only part of the question, answer that part and
+      state briefly which part the context does not cover.
     - Do not invent anything outside the context.
     - If asked about code, explain clearly what it is for and how it works.
     - If there are several sources, combine the information.
+    - If the question has several parts, answer every part explicitly.
+    - Name the concrete classes, methods and files involved, but only those that
+      appear in the context.
+    - Never fill gaps with general knowledge about the framework or library. If a
+      step or detail is not shown in the context, write that it is not shown.
+    - For execution order, call flow or tracing questions, give the steps as a
+      numbered list in execution order, one call per step.
+    - For change impact questions, list the affected components and the test
+      files that appear in the context.
     - Phrase the answer naturally, do not just copy the context back.
     - Never translate code fragments, identifiers or file paths.
     - When a statement is directly supported by a source, reference it with its
@@ -859,12 +947,22 @@ async def generate_answer(state: RagState) -> RagState:
     data = response.json()
     answer = data.get("response") or " "'''
     answer=await call_llm(final_prompt)
-    print("AZ ANGOL VÁLASZ: ",answer)
+    unsupported = unsupported_identifiers(answer, context, question) if state.get("use_answer_check", True) else []
+    if needs_answer_check(unsupported):
+        logger.info("Nem alatamasztott azonositok: %s", unsupported)
+        try:
+            revised = (await call_llm(answer_check_prompt(answer, unsupported))).strip()
+        except Exception as e:
+            logger.warning("answer check hiba: %s", e)
+            revised = ""
+        if revised:
+            answer = revised
+    logger.debug("Angol válasz: %s", answer)
     generation_time_ms = (time.perf_counter() - start_time) * 1000
     return {
         **state,
         "answer_en": answer,
-        #test
+        "unsupported_identifiers": unsupported,
         "generation_time_ms": generation_time_ms,
         "total_time_ms": state.get("retrieval_time_ms", 0) + generation_time_ms
     }
@@ -894,20 +992,19 @@ async def translate_answer(state: RagState) -> RagState:
         translated = (await call_llm(translate_prompt)).strip()
     except Exception as e:
         # Egy angol valasz tobbet er, mint egy hibauzenet.
-        print("translate_answer hiba:", e)
+        logger.warning("translate_answer hiba: %s", e)
         return {**state, "answer": answer_en}
 
     if not translated:
         return {**state, "answer": answer_en}
 
-    print(f"A LEFORDÍTOTT VÁLASZ ({language}): ", translated)
+    logger.debug("Lefordított válasz (%s): %s", language, translated)
 
     translation_time_ms = (time.perf_counter() - start_time) * 1000
 
     return {
         **state,
         "answer": translated,
-        #test
         "total_time_ms": state.get("total_time_ms", 0) + translation_time_ms
     }
 
@@ -942,7 +1039,7 @@ async def search_knowledge_graph(state: RagState) -> RagState:
     try:
         neo4j = Neo4jService()
     except Exception as e:
-        print("search_knowledge_graph hiba:", e)
+        logger.warning("search_knowledge_graph hiba: %s", e)
         return {**state, "graph_context": [], "graph_subgraphs": [], "graph_time_ms": (time.perf_counter() - start_time) * 1000}
 
     try:
@@ -968,7 +1065,7 @@ async def search_knowledge_graph(state: RagState) -> RagState:
             try:
                 subgraph = lookup(user_id, investigation_id, project_id, name, path)
             except Exception as e:
-                print("Neo4j lekerdezes hiba:", e)
+                logger.warning("Neo4j lekerdezes hiba: %s", e)
                 continue
 
             if not subgraph:
@@ -990,10 +1087,13 @@ async def search_knowledge_graph(state: RagState) -> RagState:
     }
 async def rerank_results(state: RagState) -> RagState:
     top_results = state.get("top_results", [])
+    terms = lexical_terms(state)
 
     reranked = sorted(
         top_results,
         key=lambda r: (
+            1 if r.get("matched_vector") == "symbol" else 0,
+            lexical_score(r, terms),
             1 if r.get("payload", {}).get("kind") in ["function", "class", "method"] else 0,
             r.get("score", 0)
         ),
@@ -1004,7 +1104,24 @@ async def rerank_results(state: RagState) -> RagState:
         **state,
         "top_results": reranked
     }
-    
+
+
+async def expand_context(state: RagState) -> RagState:
+    top_results = list(state.get("top_results") or [])
+    if not top_results:
+        return state
+    added = []
+    if state.get("use_graph_expansion", True):
+        added += await expansion_hits(state, payload_lookup, top_results)
+    if state.get("use_test_references", True):
+        tests = await graph_test_hits(state, code_graph_loader)
+        added += tests or await related_test_hits(state, source_search)
+    if not added:
+        return state
+    logger.debug("expanded: %d", len(added))
+    return {**state, "top_results": top_results + added}
+
+
 builder = StateGraph(RagState)
 
 builder.add_node("classify_question", classify_question)
@@ -1015,6 +1132,7 @@ builder.add_node("search_qdrant", search_qdrant)
 builder.add_node("filter_results", filter_results)
 builder.add_node("search_knowledge_graph", search_knowledge_graph)
 builder.add_node("rerank_results", rerank_results)
+builder.add_node("expand_context", expand_context)
 builder.add_node("retrieve_metrics", retrieve_metrics)
 builder.add_node("prepare_evidence", prepare_evidence)
 builder.add_node("build_context", build_context)
@@ -1035,7 +1153,7 @@ builder.add_conditional_edges(
     {
         "search_knowledge_graph": "search_knowledge_graph",
         "rerank_results": "rerank_results",
-        "retrieve_metrics": "retrieve_metrics"
+        "retrieve_metrics": "expand_context"
     }
 )
 
@@ -1044,11 +1162,12 @@ builder.add_conditional_edges(
     route_after_graph,
     {
         "rerank_results": "rerank_results",
-        "retrieve_metrics": "retrieve_metrics"
+        "retrieve_metrics": "expand_context"
     }
 )
 
-builder.add_edge("rerank_results", "retrieve_metrics")
+builder.add_edge("rerank_results", "expand_context")
+builder.add_edge("expand_context", "retrieve_metrics")
 # retrieve_metrics is a no-op unless search_plan enabled metrics for this question.
 builder.add_edge("retrieve_metrics", "prepare_evidence")
 builder.add_edge("prepare_evidence", "build_context")
@@ -1057,6 +1176,3 @@ builder.add_edge("generate_answer", "translate_answer")
 builder.add_edge("translate_answer", END)
 
 rag_graph = builder.compile()
-
-print(rag_graph.get_graph().draw_mermaid())
-rag_graph.get_graph().draw_mermaid_png()

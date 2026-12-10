@@ -38,25 +38,26 @@ def pipeline(monkeypatch):
     ("Mit csinál a validate_proxy?", PIPELINE_MODE, "simple_question"),
     ("Mit csinál a parse_code_to_tree függvény?", PIPELINE_MODE, "simple_question"),
     ("Mire használható a Neo4j a projektben?", PIPELINE_MODE, "simple_question"),
-    ("Mely függvények függenek a FileService osztálytól?", AGENT_MODE, "relationship_question"),
-    ("Ki használja a FileService osztályt?", AGENT_MODE, "relationship_question"),
+    ("Mely függvények függenek a FileService osztálytól?", PIPELINE_MODE, "relationship_question"),
+    ("Ki használja a FileService osztályt?", PIPELINE_MODE, "relationship_question"),
     ("Who calls process_payment?", PIPELINE_MODE, "graph_lookup_question"),
     ("Ki hívja a process_payment függvényt?", PIPELINE_MODE, "graph_lookup_question"),
     ("What does process_payment call?", PIPELINE_MODE, "graph_lookup_question"),
-    ("Who calls process_payment and refund_order?", AGENT_MODE, "relationship_question"),
-    ("Which functions call parse_code_to_tree and how complex are they?", AGENT_MODE, "relationship_question"),
-    ("What is the call chain from checkout to process_payment?", AGENT_MODE, "relationship_question"),
-    ("What breaks if I change PaymentService?", AGENT_MODE, "relationship_question"),
+    ("Who calls process_payment and refund_order?", PIPELINE_MODE, "relationship_question"),
+    ("Which functions call parse_code_to_tree and how complex are they?", PIPELINE_MODE, "relationship_question"),
+    ("What is the call chain from checkout to process_payment?", PIPELINE_MODE, "relationship_question"),
+    ("What breaks if I change PaymentService?", PIPELINE_MODE, "relationship_question"),
     ("How can I add a new export format?", AGENT_MODE, "change_planning_question"),
-    ("Should ShippingCalculator use a design pattern?", AGENT_MODE, "design_pattern_question"),
+    ("Should ShippingCalculator use a design pattern?", AGENT_MODE, "pattern_recommendation_question"),
+    ("Which design pattern is used by the server adapters?", PIPELINE_MODE, "design_pattern_question"),
     ("What is in src/payment/service.py?", AGENT_MODE, "file_question"),
     ("What does process_payment do and how complex is it?", PIPELINE_MODE, "moderate_question"),
-    ("What are the responsibilities of OrderService and PaymentService?", AGENT_MODE, "architecture_question"),
-    ("How does the Gateway abstraction support composition of payment steps?", AGENT_MODE, "architecture_question"),
-    ("How are BaseHandler and JsonHandler related through inheritance?", AGENT_MODE, "architecture_question"),
-    ("Milyen felelősségei vannak a PaymentService osztálynak az architektúrában?", AGENT_MODE, "architecture_question"),
+    ("What are the responsibilities of OrderService and PaymentService?", PIPELINE_MODE, "architecture_question"),
+    ("How does the Gateway abstraction support composition of payment steps?", PIPELINE_MODE, "architecture_question"),
+    ("How are BaseHandler and JsonHandler related through inheritance?", PIPELINE_MODE, "architecture_question"),
+    ("Milyen felelősségei vannak a PaymentService osztálynak az architektúrában?", PIPELINE_MODE, "architecture_question"),
     ("How do includes and excludes affect file selection?", PIPELINE_MODE, "simple_question"),
-    ("Which tests are affected by changing the default ordering?", AGENT_MODE, "relationship_question"),
+    ("Which tests are affected by changing the default ordering?", PIPELINE_MODE, "relationship_question"),
 ])
 def test_choose_strategy(question, mode, reason):
     decision = choose_strategy(analyze_question(question))
@@ -79,7 +80,8 @@ def test_extracts_component_and_acronym_targets(question, expected):
 async def test_route_question_falls_back_when_the_classifier_fails():
     llm = ScriptedLLM(fail_after=0)
     decision, classification, usage = await route_question("What breaks if I change process_payment?", llm, 5.0)
-    assert decision.mode == AGENT_MODE
+    assert decision.mode == PIPELINE_MODE
+    assert decision.reason == "relationship_question"
     assert classification["question_en"] == "What breaks if I change process_payment?"
     assert classification["question_type"] == "general"
     assert usage["llm_calls"] == 1
@@ -124,7 +126,7 @@ async def test_graph_lookup_question_goes_to_the_pipeline_with_the_graph_forced(
     assert response.execution["route"]["reason"] == "graph_lookup_question"
 
 
-async def test_relationship_question_goes_to_the_agent_with_one_classifier_call():
+async def test_file_question_goes_to_the_agent_with_one_classifier_call():
     llm = ScriptedLLM(
         plans=[
             {"calls": [{"tool": "find_symbol", "args": {"name": "process_payment"}}]},
@@ -133,12 +135,12 @@ async def test_relationship_question_goes_to_the_agent_with_one_classifier_call(
         answers=["`checkout` calls `process_payment` [GRAPH_1]."],
     )
     deps, trace = agent_deps(llm)
-    response = await chat_service.run_chat(request("What breaks if I change process_payment?"), deps=deps)
+    response = await chat_service.run_chat(request("What is in src/payment/service.py?"), deps=deps)
 
     assert llm.count(CLASSIFIER) == 1
     assert response.execution["strategy"] == AGENT_MODE
     assert response.execution["route"]["chosen"] == AGENT_MODE
-    assert response.execution["route"]["reason"] == "relationship_question"
+    assert response.execution["route"]["reason"] == "file_question"
     assert response.execution["llmCalls"] == len(llm.prompts)
     assert trace.records[0]["route"]["chosen"] == AGENT_MODE
 

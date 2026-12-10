@@ -17,6 +17,7 @@ RELATION_KINDS = {"dependency_relations", "impact_relations", "call_path", "chan
 CHANGE_KINDS = {"analogous_feature", "extension_point", "test_conventions", "change_risk"}
 GRAPH_LOOKUP_KINDS = {"symbol_resolved", "definition_code", "dependency_relations"}
 GRAPH_LOOKUP_OVERRIDES = {"use_graph": True}
+GRAPH_PIPELINE_OVERRIDES = {"use_graph": True, "needs_rerank": True}
 MULTI_HOP_INTENTS = {"impact", "call_path"}
 ANSWER_GAP_PATTERN = re.compile(
     r"\b(i (could not|couldn't|cannot|can't) find|not (shown|included|present|visible) in the (provided |given )?"
@@ -68,14 +69,16 @@ def choose_strategy(analysis: QuestionAnalysis) -> RouteDecision:
 
     if "change_planning" in analysis.intents or CHANGE_KINDS & set(kinds):
         return decide(AGENT_MODE, "change_planning_question")
-    if "design_pattern" in analysis.intents or "pattern_analysis" in kinds:
-        return decide(AGENT_MODE, "design_pattern_question")
+    if "pattern_analysis" in kinds and "pattern_advice" in analysis.intents:
+        return decide(AGENT_MODE, "pattern_recommendation_question")
+    if "design_pattern" in analysis.intents:
+        return decide(PIPELINE_MODE, "design_pattern_question", GRAPH_PIPELINE_OVERRIDES)
     if "architecture" in analysis.intents:
-        return decide(AGENT_MODE, "architecture_question")
+        return decide(PIPELINE_MODE, "architecture_question", GRAPH_PIPELINE_OVERRIDES)
     if is_graph_lookup(analysis, kinds):
         return decide(PIPELINE_MODE, "graph_lookup_question", GRAPH_LOOKUP_OVERRIDES)
     if RELATION_KINDS & set(kinds):
-        return decide(AGENT_MODE, "relationship_question")
+        return decide(PIPELINE_MODE, "relationship_question", GRAPH_PIPELINE_OVERRIDES)
     if "file_context" in kinds:
         return decide(AGENT_MODE, "file_question")
     if analysis.complexity == "complex":

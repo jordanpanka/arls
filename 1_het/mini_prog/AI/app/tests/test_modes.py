@@ -52,7 +52,8 @@ async def test_adaptive_mode_keeps_the_existing_pipeline_unchanged(legacy):
 
 
 @pytest.mark.parametrize("mode,overrides", [
-    ("vector_rag", {"use_graph": False, "needs_rerank": False, "use_metrics": False}),
+    ("vector_rag", {"use_graph": False, "needs_rerank": False, "use_metrics": False,
+                    "use_seed_symbols": False, "use_graph_expansion": False, "use_test_references": False}),
     ("hybrid_rag", {"use_graph": True, "needs_rerank": True, "use_metrics": True}),
     ("langgraph", None),
 ])

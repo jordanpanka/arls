@@ -258,6 +258,28 @@ public class MetricsServiceTests
     }
 
     [Fact]
+    public async Task RagEvidence_ProductionOnly_SkipsTestCode()
+    {
+        var db = await SeedAnalysisAsync();
+        db.FileMetrics.Add(new DbFileMetric
+        {
+            AnalysisID = 2, Path = "src/test/java/UserServiceTest.java", Language = "java", Nloc = 500, FunctionCount = 1,
+            AverageComplexity = 40, MaxComplexity = 40, FanIn = 0, FanOut = 5,
+            Functions = new() { Fn("testEverything", 40, 1, nloc: 400) },
+        });
+        await db.SaveChangesAsync();
+        var service = new MetricsService(db, Options());
+
+        var all = await service.GetRagEvidenceAsync(100, new RagMetricsRequest(10, 1, null, null, true, "complexity", 5));
+        var production = await service.GetRagEvidenceAsync(100, new RagMetricsRequest(10, 1, null, null, true, "complexity", 5, true));
+
+        Assert.Equal("testEverything", all.Data!.HotspotFunctions[0].Name);
+        Assert.DoesNotContain(production.Data!.HotspotFunctions, f => f.Name == "testEverything");
+        Assert.DoesNotContain(production.Data.HotspotFiles, f => f.Path.Contains("/test/"));
+        Assert.Equal("CreateUser", production.Data.HotspotFunctions[0].Name);
+    }
+
+    [Fact]
     public async Task RagEvidence_RejectsMismatchedUserOrInvestigation()
     {
         var service = new MetricsService(await SeedAnalysisAsync(), Options());

@@ -35,12 +35,12 @@ async def qdrant_vector_search(scope: Scope, vector_name: str, vector: list[floa
         return await search_vector(vector_name, vector, http_client, state, limit=limit)
 
 
-async def qdrant_payload_lookup(scope: Scope, match: dict) -> list[dict]:
+async def qdrant_payload_lookup(scope: Scope, match: dict, limit: int = 50) -> list[dict]:
     must = scope_filter(scope) + [{"key": key, "match": {"value": value}} for key, value in match.items()]
     async with httpx.AsyncClient(timeout=30) as http_client:
         response = await http_client.post(
             f"{QDRANT_URL}/collections/{QDRANT_COLLECTION}/points/scroll",
-            json={"filter": {"must": must}, "limit": 50, "with_payload": True, "with_vector": False},
+            json={"filter": {"must": must}, "limit": limit, "with_payload": True, "with_vector": False},
         )
         response.raise_for_status()
     points = (response.json().get("result") or {}).get("points") or []

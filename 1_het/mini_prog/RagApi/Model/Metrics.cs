@@ -146,7 +146,8 @@ public record RagMetricsRequest(
     List<MetricsSymbolRef>? symbols,
     bool includeRepository,
     string? focus,
-    int? limit);
+    int? limit,
+    bool productionOnly = false);
 
 public record RagMetricsResponse(
     bool Available,

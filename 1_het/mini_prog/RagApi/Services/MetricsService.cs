@@ -169,12 +169,24 @@ public class MetricsService
         return analysis == null ? new(status) : new(MetricsLookupStatus.Found, await HotspotsAsync(analysis, "maintainability", Clamp(limit, 50)));
     }
 
-    public async Task<HotspotsDto> HotspotsAsync(DbMetricsAnalysis analysis, string focus, int limit)
+    public async Task<HotspotsDto> HotspotsAsync(DbMetricsAnalysis analysis, string focus, int limit, bool productionOnly = false)
     {
         var thresholds = ThresholdsOf(analysis);
         var files = db.FileMetrics.Where(f => f.AnalysisID == analysis.ID);
         var functions = FunctionsOf(analysis.ID);
         var kind = focus;
+
+        if (productionOnly)
+        {
+            files = files.Where(f => !(f.Path.StartsWith("test/") || f.Path.Contains("/test/")
+                || f.Path.StartsWith("tests/") || f.Path.Contains("/tests/") || f.Path.Contains("/testcases/")
+                || f.Path.StartsWith("test_") || f.Path.Contains("/test_")
+                || f.Path.EndsWith("Test.java") || f.Path.EndsWith("Tests.java")));
+            functions = functions.Where(f => !(f.FileMetric.Path.StartsWith("test/") || f.FileMetric.Path.Contains("/test/")
+                || f.FileMetric.Path.StartsWith("tests/") || f.FileMetric.Path.Contains("/tests/") || f.FileMetric.Path.Contains("/testcases/")
+                || f.FileMetric.Path.StartsWith("test_") || f.FileMetric.Path.Contains("/test_")
+                || f.FileMetric.Path.EndsWith("Test.java") || f.FileMetric.Path.EndsWith("Tests.java")));
+        }
 
         switch (focus)
         {
@@ -273,7 +285,7 @@ public class MetricsService
         if (analysis == null) return new(MetricsLookupStatus.NoAnalysis);
 
         var thresholds = ThresholdsOf(analysis);
-        var limit = Clamp(request.limit, 10);
+        var limit = Clamp(request.limit, 25);
         var files = await GetMetricsForFilesAsync(analysis, request.paths ?? new());
         var functions = await GetMetricsForSymbolsAsync(analysis, request.symbols ?? new());
 
@@ -282,7 +294,7 @@ public class MetricsService
         if (request.includeRepository)
         {
             repository = ToSummary(analysis, thresholds);
-            hotspots = await HotspotsAsync(analysis, request.focus ?? "complexity", limit);
+            hotspots = await HotspotsAsync(analysis, request.focus ?? "complexity", limit, request.productionOnly);
         }
 
         return new(MetricsLookupStatus.Found, new RagMetricsResponse(

@@ -119,6 +119,7 @@ async def test_a_run_whose_llm_call_failed_is_an_error_even_if_the_strategy_reco
     async def quota_exceeded(*args, **kwargs):
         raise httpx.HTTPError("429 monthly usage limit")
 
+    monkeypatch.setattr(ollama_call, "LLM_PROVIDER", "ollama")
     monkeypatch.setattr(ollama_call, "_generate", quota_exceeded)
 
     class SwallowingExecutor(Executor):
