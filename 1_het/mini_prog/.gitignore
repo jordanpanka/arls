@@ -84,3 +84,4 @@ ehthumbs.db
 # Agent traces and benchmark outputs
 AI/eval/traces/
 AI/eval/results/
+AI/rag_eval_export.csv
